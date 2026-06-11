@@ -71,8 +71,13 @@ const READY = pose(-0.19, -0.12, -0.5, 0.19, -0.12, -0.5);
 // Right-handed shot. Charging blends into SHOT_SET (the spring provides the
 // dip); on release the SHOOTING clip extends from set to full extension, with
 // the launch timed to the 'release' event key.
-const SHOT_SET = pose(-0.16, -0.14, -0.4, 0.08, -0.08, -0.38);
-const SHOT_RELEASE = pose(-0.2, -0.1, -0.42, 0.12, 0.22, -0.48);
+// Hands cup the ball, never occupy it: the ball charges at CONFIG.shot.pocket
+// (0.12, -0.12, -0.40) with radius ~0.12 — right hand sits under its bottom
+// (y ≈ -0.24), left hand guards its left face (x ≈ 0.00).
+const SHOT_SET = pose(-0.02, -0.16, -0.36, 0.14, -0.26, -0.38);
+// Ball releases at CONFIG.shot.release (0.14, 0.2, -0.42); the right hand
+// finishes just under/behind it, the left falls away.
+const SHOT_RELEASE = pose(-0.18, -0.08, -0.4, 0.13, 0.12, -0.44);
 
 const PASS_WIND = pose(-0.13, -0.3, -0.36, 0.13, -0.3, -0.36);
 const PASS_EXTEND = pose(-0.15, -0.18, -0.6, 0.15, -0.18, -0.6);

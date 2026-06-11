@@ -8,7 +8,10 @@ import { clipEventTime } from './ArmPoses';
 import type { PlayerController } from './PlayerController';
 
 const DEG2RAD = Math.PI / 180;
-const PREVIEW_POINTS = 40;
+// Dotted-sphere arc: WebGL ignores line widths >1px, so dots are how the
+// preview gets visual thickness.
+const PREVIEW_POINTS = 28;
+const PREVIEW_DOT_RADIUS = 0.04;
 
 type Phase = 'IDLE' | 'CHARGING' | 'RELEASING';
 
@@ -48,8 +51,8 @@ export class Shooting implements GameSystem {
   private previewEnabled = CONFIG.debug.trajectoryPreviewDefault;
   /** True from a G-key launch until that shot resolves; gates stats. */
   private debugShotLive = false;
-  private previewLine!: THREE.Line;
-  private readonly previewPositions = new Float32Array(PREVIEW_POINTS * 3);
+  private previewDots!: THREE.InstancedMesh;
+  private readonly previewMatrix = new THREE.Matrix4();
 
   constructor(
     private readonly player: PlayerController,
@@ -64,15 +67,19 @@ export class Shooting implements GameSystem {
   init(ctx: EngineContext): void {
     this.ctx = ctx;
 
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(this.previewPositions, 3));
-    this.previewLine = new THREE.Line(
-      geo,
-      new THREE.LineBasicMaterial({ color: 0x9fd9ff, transparent: true, opacity: 0.6 }),
+    this.previewDots = new THREE.InstancedMesh(
+      new THREE.SphereGeometry(PREVIEW_DOT_RADIUS, 8, 6),
+      new THREE.MeshBasicMaterial({
+        color: 0x9fd9ff,
+        transparent: true,
+        opacity: 0.85,
+        depthWrite: false,
+      }),
+      PREVIEW_POINTS,
     );
-    this.previewLine.frustumCulled = false;
-    this.previewLine.visible = false;
-    ctx.scene.add(this.previewLine);
+    this.previewDots.frustumCulled = false;
+    this.previewDots.visible = false;
+    ctx.scene.add(this.previewDots);
 
     // Session stats: this system is the player's scorekeeper. G-key debug
     // tosses are excluded so they can't pad the session numbers.
@@ -115,7 +122,7 @@ export class Shooting implements GameSystem {
 
   update(_dt: number, _alpha: number): void {
     const show = this.phase === 'CHARGING' && this.previewEnabled;
-    this.previewLine.visible = show;
+    this.previewDots.visible = show;
     if (show) this.updatePreview();
   }
 
@@ -124,7 +131,7 @@ export class Shooting implements GameSystem {
     this.meterValue = 0;
     this.chargeTime = 0;
     this.gatherFrom.copy(this.ball.position());
-    this.player.dribbleHeight01 = null;
+    this.player.dribble = null;
     this.player.arms.setState('SHOT_SET');
   }
 
@@ -330,18 +337,20 @@ export class Shooting implements GameSystem {
       descentMargin: s.descentMargin,
     });
     if (!sol.valid) {
-      this.previewLine.visible = false;
+      this.previewDots.visible = false;
       return;
     }
     const tEnd = sol.flightTime;
     for (let i = 0; i < PREVIEW_POINTS; i += 1) {
       const t = (i / (PREVIEW_POINTS - 1)) * tEnd;
-      this.previewPositions[i * 3] = P.x + sol.velocity.x * t;
-      this.previewPositions[i * 3 + 1] = P.y + sol.velocity.y * t - 0.5 * g * t * t;
-      this.previewPositions[i * 3 + 2] = P.z + sol.velocity.z * t;
+      this.previewMatrix.setPosition(
+        P.x + sol.velocity.x * t,
+        P.y + sol.velocity.y * t - 0.5 * g * t * t,
+        P.z + sol.velocity.z * t,
+      );
+      this.previewDots.setMatrixAt(i, this.previewMatrix);
     }
-    const attr = this.previewLine.geometry.getAttribute('position') as THREE.BufferAttribute;
-    attr.needsUpdate = true;
+    this.previewDots.instanceMatrix.needsUpdate = true;
   }
 
   private camSpaceToWorld(off: { x: number; y: number; z: number }, out: THREE.Vector3): THREE.Vector3 {

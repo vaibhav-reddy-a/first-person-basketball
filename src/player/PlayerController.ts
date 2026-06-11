@@ -124,18 +124,29 @@ export class PlayerController implements GameSystem {
       this.followTarget.position.z,
     );
 
+    let dribble: { height01: number; camPos: THREE.Vector3 } | undefined;
+    if (this.dribble) {
+      // Manual world->camera transform; the camera's matrixWorld may be a
+      // frame stale at this point in update().
+      this.invQuat.copy(cam.quaternion).invert();
+      this.dribbleCam.copy(this.dribble.world).sub(cam.position).applyQuaternion(this.invQuat);
+      dribble = { height01: this.dribble.height01, camPos: this.dribbleCam };
+    }
+
     this.arms.update(dt, {
       speedH: this.speedH,
       grounded: this.grounded,
       stridePhase: this.stridePhase,
       yawDelta: this.yawDelta,
       pitchDelta: this.pitchDelta,
-      ...(this.dribbleHeight01 !== null ? { dribble: { height01: this.dribbleHeight01 } } : {}),
+      ...(dribble ? { dribble } : {}),
     });
   }
 
-  /** Set by Possession while dribbling (ball height 0..1); null otherwise. */
-  dribbleHeight01: number | null = null;
+  /** Set by Possession while dribbling; null otherwise. */
+  dribble: { height01: number; world: THREE.Vector3 } | null = null;
+  private readonly dribbleCam = new THREE.Vector3();
+  private readonly invQuat = new THREE.Quaternion();
 
   get yawAngle(): number {
     return this.yaw;

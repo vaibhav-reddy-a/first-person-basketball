@@ -85,11 +85,11 @@ export const CONFIG = {
 
   meter: {
     perfectCenter: 0.82, // perfect release point, near the top
-    perfectHalfBase: 0.045,
-    goodHalfBase: 0.14,
-    chargeTimeNear: 1.15, // seconds 0->1 at point blank...
-    chargeTimeFar: 0.7, // ...faster at the arc
-    windowShrinkFar: 0.55, // window scale at three-point range
+    perfectHalfBase: 0.07, // generous when planted — penalties carry the difficulty
+    goodHalfBase: 0.16,
+    chargeTimeNear: 1.25, // seconds 0->1 at point blank...
+    chargeTimeFar: 0.78, // ...faster at the arc
+    windowShrinkFar: 0.6, // window scale at three-point range
     movePenaltyWindow: 0.75, // window scale while moving
     airPenaltyWindow: 0.6, // window scale while airborne
     moveSpeedThreshold: 0.8,

@@ -13,8 +13,8 @@ export interface ArmsFrameInput {
   /** Look deltas this frame (radians) — drive the rotational lag. */
   yawDelta: number;
   pitchDelta: number;
-  /** Present while auto-dribbling: ball height 0 (floor) to 1 (top). */
-  dribble?: { height01: number };
+  /** Present while auto-dribbling: ball height 0..1 + camera-space position. */
+  dribble?: { height01: number; camPos: THREE.Vector3 };
 }
 
 /** One visual arm: joint spheres + limb cylinders + a box hand, posed by IK. */
@@ -108,6 +108,7 @@ export class Arms {
   private lagPitchVel = 0;
   private breathePhase = 0;
 
+  private readonly tmpDribble = new THREE.Vector3();
   private readonly samplePose: Pose = {
     left: { hand: [0, 0, 0], pole: [0, 0, 0] },
     right: { hand: [0, 0, 0], pole: [0, 0, 0] },
@@ -164,9 +165,19 @@ export class Arms {
     this.poleL.fromArray(this.samplePose.left.pole);
     this.poleR.fromArray(this.samplePose.right.pole);
 
-    // Layer: dribble hand-sync — the right hand rides the ball's height.
+    // Layer: dribble hand-sync. Through the upper part of the bounce the
+    // right hand is glued to the ball's top (real contact); below that it
+    // follows through downward off the stance pose.
     if (f.dribble && this.state === 'HOLDING') {
-      this.targetR.y += (f.dribble.height01 - 0.5) * CONFIG.possession.handSyncAmp;
+      const contact = smoothstep01((f.dribble.height01 - 0.45) / 0.4);
+      if (contact > 0) {
+        this.tmpDribble
+          .copy(f.dribble.camPos)
+          .setY(f.dribble.camPos.y + CONFIG.ball.radius + 0.02);
+        this.targetR.lerp(this.tmpDribble, contact);
+      } else {
+        this.targetR.y += (f.dribble.height01 - 0.5) * CONFIG.possession.handSyncAmp;
+      }
     }
 
     // Layer: walk bob — opposite phase per hand, double-frequency vertical.
@@ -226,6 +237,11 @@ export class Arms {
 }
 
 /** Semi-implicit critically damped spring: x'' = ω²(target − x) − 2ωx'. */
+function smoothstep01(t: number): number {
+  const x = t < 0 ? 0 : t > 1 ? 1 : t;
+  return x * x * (3 - 2 * x);
+}
+
 function springTo(
   cur: THREE.Vector3,
   vel: THREE.Vector3,

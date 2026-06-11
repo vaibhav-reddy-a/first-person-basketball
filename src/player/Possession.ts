@@ -17,6 +17,7 @@ export class Possession implements GameSystem {
   private phase = 0;
   private holding = false;
   private readonly playerPos = new THREE.Vector3();
+  private readonly dribbleState = { height01: 0, world: new THREE.Vector3() };
 
   constructor(
     private readonly player: PlayerController,
@@ -52,7 +53,7 @@ export class Possession implements GameSystem {
     // Possession can end externally (respawn, future shooting/passing).
     if (this.ball.holder !== 'player') {
       this.holding = false;
-      this.player.dribbleHeight01 = null;
+      this.player.dribble = null;
       HUD_STATE.possession = null;
       this.player.arms.setState('IDLE');
       return;
@@ -85,11 +86,13 @@ export class Possession implements GameSystem {
       const y =
         CONFIG.ball.radius + (cfg.dribbleTopY - CONFIG.ball.radius) * height01;
       this.ball.setHeldTransform({ x: ax, y, z: az });
-      this.player.dribbleHeight01 = height01;
+      this.dribbleState.height01 = height01;
+      this.dribbleState.world.set(ax, y, az);
+      this.player.dribble = this.dribbleState;
     } else {
       // Airborne: tuck the ball into a two-handed chest cradle.
       this.player.arms.setState('CARRY');
-      this.player.dribbleHeight01 = null;
+      this.player.dribble = null;
       const c = cfg.carry;
       this.ball.setHeldTransform({
         x: this.playerPos.x + cosY * c.right - sinY * c.forward,
