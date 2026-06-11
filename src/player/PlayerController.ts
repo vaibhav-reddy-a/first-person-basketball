@@ -169,6 +169,8 @@ export class PlayerController implements GameSystem {
 
   /** Set by Possession while dribbling; null otherwise. */
   dribble: { height01: number; world: THREE.Vector3 } | null = null;
+  /** Seconds spent standing still while dribbling — defenders feed on this. */
+  idleDribbleSec = 0;
   private readonly dribbleCam = new THREE.Vector3();
   private readonly invQuat = new THREE.Quaternion();
   private shakeTimer = 0;

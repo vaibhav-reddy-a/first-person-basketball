@@ -55,10 +55,11 @@ export class Possession implements GameSystem {
 
     if (!this.holding) return;
 
-    // Possession can end externally (respawn, future shooting/passing).
+    // Possession can end externally (respawn, steal, shooting/passing).
     if (this.ball.holder !== 'player') {
       this.holding = false;
       this.player.dribble = null;
+      this.player.idleDribbleSec = 0;
       HUD_STATE.possession = null;
       this.player.arms.setState('IDLE');
       return;
@@ -75,6 +76,11 @@ export class Possession implements GameSystem {
 
     if (this.player.isGrounded) {
       this.player.arms.setState('HOLDING');
+      // Standing-still dribbling is exposed ball time; defenders ramp up on it.
+      this.player.idleDribbleSec =
+        this.player.horizontalSpeed < CONFIG.steal.idleSpeedThreshold
+          ? this.player.idleDribbleSec + dt
+          : 0;
       const prev = this.phase % 1;
       this.phase += dt / cfg.dribblePeriodSec;
       const p = this.phase % 1;
@@ -98,6 +104,7 @@ export class Possession implements GameSystem {
       // Airborne: tuck the ball into a two-handed chest cradle.
       this.player.arms.setState('CARRY');
       this.player.dribble = null;
+      this.player.idleDribbleSec = 0;
       const c = cfg.carry;
       this.ball.setHeldTransform({
         x: this.playerPos.x + cosY * c.right - sinY * c.forward,

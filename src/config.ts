@@ -221,10 +221,15 @@ export const CONFIG = {
   steal: {
     reach: 0.95, // 3D hand reach from the stealer to the ball
     defenderIntervalSec: 0.7, // defender poke attempt cadence while in reach
-    defenderChance: 0.35,
+    defenderChance: 0.35, // base poke chance...
+    idleSpeedThreshold: 0.8, // ...ramping up while the holder stands and dribbles
+    idleRampPerSec: 0.12, // +chance per second of stationary dribbling
+    idleChanceMax: 0.85,
     defenderMaxBallY: 1.2, // defender can only poke a low/dribbled ball
-    playerDwellSec: 0.45, // player: stay on the ball this long to knock it loose
+    playerDwellSec: 3.0, // stay on the carrier this long (cumulative) to take it
     playerFacingCos: 0.5, // ball must be within ~60° of view center
+    blockMinBallY: 1.55, // airborne + ball above this = instant deflection (block)
+    blockPokeUp: 0.3, // blocked balls go down-and-away, not up
     pokeSpeed: 2.2, // knocked-loose ball pops toward the poker...
     pokeUp: 1.2, // ...with a little hop
   },

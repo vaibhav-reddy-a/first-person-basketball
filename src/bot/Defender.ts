@@ -182,7 +182,10 @@ export class Defender implements GameSystem {
       if (this.pokeTimer >= s.defenderIntervalSec) {
         this.pokeTimer = 0;
         this.pokeFlash = 0.25; // visible jab even when the poke misses
-        if (Math.random() < s.defenderChance) {
+        // Standing-still dribbling gets progressively more dangerous.
+        const idle = this.ball.holder === 'player' ? this.player.idleDribbleSec : 0;
+        const chance = Math.min(s.idleChanceMax, s.defenderChance + idle * s.idleRampPerSec);
+        if (Math.random() < chance) {
           let dx = t.x - bp.x;
           let dz = t.z - bp.z;
           const dd = Math.hypot(dx, dz) || 1;

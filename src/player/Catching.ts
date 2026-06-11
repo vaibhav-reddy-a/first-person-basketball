@@ -94,7 +94,24 @@ export class Catching implements GameSystem {
     cam.getWorldDirection(this.fwd);
     const facingDot = dist > 1e-4 ? this.toCenter.multiplyScalar(1 / dist).dot(this.fwd) : 0;
 
-    if (dist <= s.reach && facingDot >= s.playerFacingCos) {
+    const inZone = dist <= s.reach && facingDot >= s.playerFacingCos;
+
+    // Jump-block: airborne with a hand on a high ball (a shot windup) is an
+    // instant deflection — the dwell timer would never survive a jump arc.
+    if (inZone && !this.player.isGrounded && ballPos.y >= s.blockMinBallY) {
+      this.stealDwell = 0;
+      let dx = cam.position.x - ballPos.x;
+      let dz = cam.position.z - ballPos.z;
+      const d = Math.hypot(dx, dz) || 1;
+      this.ball.knockLoose('player', {
+        x: (dx / d) * s.pokeSpeed,
+        y: s.blockPokeUp,
+        z: (dz / d) * s.pokeSpeed,
+      });
+      return;
+    }
+
+    if (inZone) {
       if (arms.poseName === 'IDLE' || arms.poseName === 'MOVING') {
         arms.setState('READY_TO_CATCH');
       }
@@ -113,7 +130,9 @@ export class Catching implements GameSystem {
         });
       }
     } else {
-      this.stealDwell = Math.max(0, this.stealDwell - dt * 2);
+      // Gentle decay: hounding the carrier counts cumulatively, so brief
+      // separations while it re-routes don't zero the 3-second clock.
+      this.stealDwell = Math.max(0, this.stealDwell - dt);
       if (arms.poseName === 'READY_TO_CATCH') arms.setState('IDLE');
     }
   }
