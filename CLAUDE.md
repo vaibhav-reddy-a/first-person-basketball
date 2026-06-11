@@ -56,6 +56,7 @@ src/
 - [x] **M8 — Mode framework:** main/pause menu (Esc), engine pause with WAIT_LOCK resume, GameMode contract + SandboxMode, ActorId widening, Bot id/setActive/reset, PlayerController.reset.
 - [x] **M9 — Defenders:** guarding AI on the player→rim line, close-outs, hand-up contest inside contestRadius feeding a 0..1 contest level that shrinks the shot-meter windows (meter.contestWindowPenalty); "Practice vs Defender" sandbox menu entry; defender plays no offense until M10 match rules. Bot aim fixes landed alongside (no shooting from behind the board/under the rim; drives to nearest legal spot; gentler miss model).
 - [x] **M10 — 1v1 match mode:** player vs the defender, first-to-11 (CONFIG.match), check-ball at the top after makes (make-it-take-it), live role flips on rebounds/steals, defender offense (fetch → drive → shoot via shared pipeline, competitive rebounding gated off sandbox), match scoreboard HUD, win screen via menu title. Defender made ball-aware the same session (positions between ball and rim, whoever attacks).
+- [x] **M10.5 — Steals (user-requested):** pokes knock the ball loose (Ball.knockLoose + ball:stolen event). Defender jabs low/dribbled balls in reach (cadence × chance, can't strip a lifted shot); player steals by facing the carried ball in reach for playerDwellSec. CONFIG.steal.
 - [ ] **M11 — 2v2:** player + teammate vs two defenders, reusing M9/M10 pieces.
 
 After each milestone: `npx tsc --noEmit`, commit with a descriptive message, tick the checkbox above, and tell the user what to test in the browser.
