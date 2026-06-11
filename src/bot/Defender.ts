@@ -4,14 +4,17 @@ import type { Ball } from '../ball/Ball';
 import { CONFIG } from '../config';
 import type { ActorId, EngineContext, GameSystem } from '../engine/types';
 import type { PlayerController } from '../player/PlayerController';
+import type { Bot } from './Bot';
 import { BotBody } from './BotBody';
 
 /**
- * Defensive AI: holds position on the player→rim line, closes out and raises
- * a hand when the marked player has the ball nearby. The raised-hand contest
- * feeds Shooting via contestLevel() and shrinks the meter windows. It plays
- * no offense (M10 match rules give it the ball legally); its capsule blocks
- * drives and deflects passes physically.
+ * Defensive AI: ball-aware, not man-glued. It always positions on the line
+ * from the BALL to the rim, guardOffset behind the ball — whoever is
+ * attacking with it (player, teammate bot, a pass in flight, a loose ball).
+ * It closes out and raises a hand on any nearby ball holder; the contest
+ * level feeds Shooting and shrinks the meter windows when the holder is the
+ * player. It plays no offense (M10 match rules give it the ball legally);
+ * its capsule blocks drives and deflects passes physically.
  */
 export class Defender implements GameSystem {
   private body!: RAPIER.RigidBody;
@@ -24,9 +27,11 @@ export class Defender implements GameSystem {
   private facingTarget = 0;
   private contest = 0; // 0..1, smoothed on the fixed step
   private readonly tmpPlayer = new THREE.Vector3();
+  private readonly tmpMate = new THREE.Vector3();
 
   constructor(
     private readonly player: PlayerController,
+    private readonly teammate: Bot,
     private readonly ball: Ball,
     readonly id: ActorId = 'def1',
   ) {}
@@ -80,18 +85,23 @@ export class Defender implements GameSystem {
     const d = CONFIG.defender;
     const t = this.body.translation();
     const pp = this.player.physicsPosition(this.tmpPlayer);
+    const mp = this.teammate.chestPosition(this.tmpMate);
 
-    // Guard spot: on the player→rim line, guardOffset from the player.
+    // The threat is the ball, wherever it is — in the player's hands, the
+    // teammate's, mid-flight, or loose. Guard spot: on the ball→rim line,
+    // guardOffset behind the ball.
+    const bp = this.ball.position();
     const rimZ = CONFIG.hoop.rimCenterZ;
-    let gx = -pp.x;
-    let gz = rimZ - pp.z;
+    let gx = -bp.x;
+    let gz = rimZ - bp.z;
     const gd = Math.hypot(gx, gz) || 1;
     gx /= gd;
     gz /= gd;
-    const targetX = clamp(pp.x + gx * d.guardOffset, -CONFIG.court.width / 2 + 0.5, CONFIG.court.width / 2 - 0.5);
-    const targetZ = clamp(pp.z + gz * d.guardOffset, d.minGuardZ, CONFIG.court.length - 0.5);
+    const targetX = clamp(bp.x + gx * d.guardOffset, -CONFIG.court.width / 2 + 0.5, CONFIG.court.width / 2 - 0.5);
+    const targetZ = clamp(bp.z + gz * d.guardOffset, d.minGuardZ, CONFIG.court.length - 0.5);
 
-    // Move; stop short of the player (the kinematic capsule would shove).
+    // Move; stop short of other bodies (a kinematic capsule would shove the
+    // player and would overlap the kinematic teammate).
     const dx = targetX - t.x;
     const dz = targetZ - t.z;
     const dist = Math.hypot(dx, dz);
@@ -99,7 +109,10 @@ export class Defender implements GameSystem {
       const step = Math.min(d.speed * dt, dist);
       const nx = t.x + (dx / dist) * step;
       const nz = t.z + (dz / dist) * step;
-      if (Math.hypot(nx - pp.x, nz - pp.z) >= d.keepDistance) {
+      if (
+        Math.hypot(nx - pp.x, nz - pp.z) >= d.keepDistance &&
+        Math.hypot(nx - mp.x, nz - mp.z) >= d.keepDistance
+      ) {
         this.body.setNextKinematicTranslation({ x: nx, y: t.y, z: nz });
         this.speedH = step / dt;
       } else {
@@ -109,16 +122,17 @@ export class Defender implements GameSystem {
       this.speedH = 0;
     }
 
-    // Always square to the player.
-    this.facingTarget = Math.atan2(-(pp.x - t.x), -(pp.z - t.z));
+    // Square to the ball.
+    this.facingTarget = Math.atan2(-(bp.x - t.x), -(bp.z - t.z));
     let dFace = this.facingTarget - this.facing;
     dFace = Math.atan2(Math.sin(dFace), Math.cos(dFace));
     this.facing += dFace * Math.min(1, dt * CONFIG.bot.faceLerpRate);
 
-    // Contest: hand up when the marked player holds the ball in range.
-    const playerDist = Math.hypot(pp.x - t.x, pp.z - t.z);
-    const contesting = this.ball.holder === 'player' && playerDist <= d.contestRadius;
-    const target = contesting ? 1 - playerDist / d.contestRadius : 0;
+    // Contest: hand up on any ball holder in range. Shooting only consults
+    // the level while the player is the one shooting.
+    const ballDist = Math.hypot(bp.x - t.x, bp.z - t.z);
+    const contesting = this.ball.holder !== null && ballDist <= d.contestRadius;
+    const target = contesting ? 1 - ballDist / d.contestRadius : 0;
     this.contest += (target - this.contest) * Math.min(1, dt * 8);
 
     this.visual.setPose(contesting ? 'call' : this.speedH > 0.3 ? 'jog' : 'idle');

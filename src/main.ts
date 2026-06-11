@@ -22,7 +22,7 @@ async function main(): Promise<void> {
   const player = new PlayerController();
   const ball = new Ball();
   const bot = new Bot(player, ball);
-  const defender = new Defender(player, ball);
+  const defender = new Defender(player, bot, ball);
   const shooting = new Shooting(player, ball);
   const passing = new Passing(player, ball, bot, shooting);
   shooting.blockedBy = () => passing.active;
