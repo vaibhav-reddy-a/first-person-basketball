@@ -1,6 +1,6 @@
 import { CONFIG } from '../config';
 import { resetHudState } from '../engine/hudState';
-import type { GameMode, ModeWorld } from './types';
+import type { GameMode, ModeServices, ModeWorld } from './types';
 
 /**
  * The phase-1 shootaround: player, teammate bot, one ball, no rules — with an
@@ -15,7 +15,7 @@ export class SandboxMode implements GameMode {
     this.label = withDefender ? 'Practice vs Defender' : 'Sandbox Shootaround';
   }
 
-  setup(world: ModeWorld): void {
+  setup(world: ModeWorld, _services: ModeServices): void {
     resetHudState();
     world.player.reset();
     world.ball.resetTo(CONFIG.ball.spawn);

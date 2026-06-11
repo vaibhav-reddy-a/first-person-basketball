@@ -5,6 +5,7 @@ import { Defender } from './bot/Defender';
 import { Court } from './court/Court';
 import { Hoop } from './court/Hoop';
 import { Engine } from './engine/Engine';
+import { Match1v1 } from './modes/Match1v1';
 import { ModeManager } from './modes/ModeManager';
 import { SandboxMode } from './modes/SandboxMode';
 import { PlayerController } from './player/PlayerController';
@@ -41,6 +42,7 @@ async function main(): Promise<void> {
     new ModeManager(engine, { player, ball, teammate: bot, defender }, [
       new SandboxMode(false),
       new SandboxMode(true),
+      new Match1v1(),
     ]),
   );
   engine.register(new HUD());

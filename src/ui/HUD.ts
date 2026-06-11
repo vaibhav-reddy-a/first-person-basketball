@@ -39,6 +39,10 @@ export class HUD implements GameSystem {
   private crosshairEl!: HTMLElement;
   private ballChipEl!: HTMLElement;
   private lastPossession: string | null = 'unset';
+  private matchEl!: HTMLElement;
+  private lastMatchYou = -1;
+  private lastMatchOpp = -1;
+  private lastMatchVisible = false;
 
   init(ctx: EngineContext): void {
     this.ctx = ctx;
@@ -56,6 +60,8 @@ export class HUD implements GameSystem {
     label.textContent = 'BALL';
     this.ballChipEl.append(dot, label);
     root.appendChild(this.ballChipEl);
+    this.matchEl = el('div', 'hud-match');
+    root.appendChild(this.matchEl);
     root.appendChild(this.buildScorePanel());
     root.appendChild(this.buildMeter());
     this.toastEl = el('div', 'hud-toast');
@@ -104,6 +110,7 @@ export class HUD implements GameSystem {
     this.syncScore();
     this.syncMeter();
     this.syncPossession();
+    this.syncMatch();
 
     // Toast lifetime is config-driven; read at point of use (debug panel may
     // change it live). CSS handles the actual fade.
@@ -131,6 +138,21 @@ export class HUD implements GameSystem {
       this.lastStreak = stats.streak;
       this.streakEl.textContent = `STREAK ${stats.streak}`;
       this.streakEl.classList.toggle('hot', stats.streak >= 2);
+    }
+  }
+
+  private syncMatch(): void {
+    const m = HUD_STATE.match;
+    const visible = m !== null;
+    if (visible !== this.lastMatchVisible) {
+      this.lastMatchVisible = visible;
+      this.matchEl.classList.toggle('show', visible);
+    }
+    if (!m) return;
+    if (m.you !== this.lastMatchYou || m.opp !== this.lastMatchOpp) {
+      this.lastMatchYou = m.you;
+      this.lastMatchOpp = m.opp;
+      this.matchEl.textContent = `YOU ${m.you}  ·  ${m.opp} OPP   —   to ${m.target}`;
     }
   }
 
@@ -295,6 +317,17 @@ const HUD_CSS = `
   width: 9px; height: 9px; border-radius: 50%;
   background: #e8762e;
 }
+
+.hud-match {
+  position: absolute; left: 50%; top: 16px;
+  transform: translateX(-50%);
+  padding: 8px 18px;
+  background: rgba(18, 22, 28, 0.55);
+  border-radius: 10px;
+  font-size: 16px; font-weight: 700; letter-spacing: 0.08em;
+  display: none;
+}
+.hud-match.show { display: block; }
 
 .hud-score {
   position: absolute; top: 16px; right: 16px;

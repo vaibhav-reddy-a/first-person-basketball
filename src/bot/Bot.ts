@@ -64,6 +64,10 @@ export class Bot implements GameSystem {
     this.root.visible = active;
   }
 
+  get isActive(): boolean {
+    return this.active;
+  }
+
   /** Mode (re)start: teleport home, clear FSM state. */
   reset(): void {
     const b = CONFIG.bot;

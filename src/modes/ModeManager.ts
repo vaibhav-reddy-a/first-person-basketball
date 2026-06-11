@@ -1,7 +1,7 @@
 import type { Engine } from '../engine/Engine';
 import type { EngineContext, GameSystem } from '../engine/types';
 import { Menu } from '../ui/Menu';
-import type { GameMode, ModeWorld } from './types';
+import type { GameMode, ModeServices, ModeWorld } from './types';
 
 type Flow = 'MENU' | 'PLAYING' | 'PAUSED' | 'WAIT_LOCK';
 
@@ -16,6 +16,7 @@ export class ModeManager implements GameSystem {
   private menu!: Menu;
   private flow: Flow = 'MENU';
   private current: GameMode | null = null;
+  private services!: ModeServices;
 
   constructor(
     private readonly engine: Engine,
@@ -37,6 +38,10 @@ export class ModeManager implements GameSystem {
       },
     );
     this.menu.mount();
+    this.services = {
+      events: ctx.events,
+      endMode: (message) => this.endMode(message),
+    };
     this.engine.paused = true;
     this.menu.show('main');
   }
@@ -62,10 +67,20 @@ export class ModeManager implements GameSystem {
   private startMode(id: string): void {
     const mode = this.modes.find((m) => m.id === id);
     if (!mode) return;
-    if (this.current && this.current !== mode) this.current.teardown(this.world);
+    // Always teardown (even restarting the same mode) so event subscriptions
+    // taken in setup never stack.
+    this.current?.teardown(this.world);
     this.current = mode;
-    mode.setup(this.world);
+    mode.setup(this.world, this.services);
     this.awaitLock();
+  }
+
+  /** Match over: freeze, release the pointer, show the result as the title. */
+  private endMode(message: string): void {
+    this.flow = 'MENU';
+    this.engine.paused = true;
+    document.exitPointerLock();
+    this.menu.show('main', message);
   }
 
   private resume(): void {

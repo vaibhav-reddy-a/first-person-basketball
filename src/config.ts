@@ -209,12 +209,19 @@ export const CONFIG = {
 
   defender: {
     speed: 5.6, // a touch under player sprint — beatable with a move
-    guardOffset: 1.5, // stands this far from the player, toward the rim
+    guardOffset: 1.5, // stands this far from the ball, toward the rim
     contestRadius: 2.2, // hand up + meter pressure inside this range
     keepDistance: 0.9, // stop-short so the kinematic body can't shove
     spawn: { x: 0, z: 3.5 },
     jerseyColor: 0x2f9e8f, // teal — reads as the other team
     minGuardZ: 0.8, // never positions behind the baseline area
+    stallSec: 0.8, // blocked on offense this long -> pick a new attack spot
+  },
+
+  match: {
+    targetScore: 11,
+    makeItTake: true, // scorer keeps possession; false = alternate
+    checkSpot: { x: 0, y: 1.2, z: 9.0 }, // check-ball position at the top
   },
 
   catch: {

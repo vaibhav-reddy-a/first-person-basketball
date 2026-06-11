@@ -74,9 +74,10 @@ export class Menu {
     document.body.appendChild(this.root);
   }
 
-  show(kind: 'main' | 'pause'): void {
+  show(kind: 'main' | 'pause', title?: string): void {
     this.resumeBtn.style.display = kind === 'pause' ? '' : 'none';
-    this.titleEl.textContent = kind === 'pause' ? 'PAUSED' : 'FIRST-PERSON BASKETBALL';
+    this.titleEl.textContent =
+      title ?? (kind === 'pause' ? 'PAUSED' : 'FIRST-PERSON BASKETBALL');
     this.root.classList.add('visible');
   }
 

@@ -12,6 +12,8 @@ const DEG2RAD = Math.PI / 180;
 
 /** What Passing needs to know about a receiver (the bot implements this). */
 export interface PassTarget {
+  /** Inactive receivers (mode roster) can't be passed to. */
+  readonly isActive: boolean;
   chestPosition(out: THREE.Vector3): THREE.Vector3;
   velocity(out: THREE.Vector3): THREE.Vector3;
 }
@@ -52,6 +54,7 @@ export class Passing implements GameSystem {
       if (
         this.ctx.input.consumePress('KeyE') &&
         this.ball.holder === 'player' &&
+        this.target.isActive &&
         !this.shooting.active
       ) {
         this.phase = 'WINDING';

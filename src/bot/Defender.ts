@@ -1,11 +1,16 @@
 import * as RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import type { Ball } from '../ball/Ball';
+import { computeShot } from '../ball/shotMath';
+import type { Vec3 } from '../ball/shotSolver';
 import { CONFIG } from '../config';
 import type { ActorId, EngineContext, GameSystem } from '../engine/types';
 import type { PlayerController } from '../player/PlayerController';
 import type { Bot } from './Bot';
 import { BotBody } from './BotBody';
+
+export type DefenderRole = 'defense' | 'offense';
+type OffensePhase = 'FETCH' | 'ATTACK' | 'WINDUP';
 
 /**
  * Defensive AI: ball-aware, not man-glued. It always positions on the line
@@ -26,6 +31,12 @@ export class Defender implements GameSystem {
   private facing = 0;
   private facingTarget = 0;
   private contest = 0; // 0..1, smoothed on the fixed step
+  private role: DefenderRole = 'defense';
+  private competitive = false;
+  private offPhase: OffensePhase = 'FETCH';
+  private readonly attackSpot = new THREE.Vector3();
+  private blockTimer = 0;
+  private windupTimer = 0;
   private readonly tmpPlayer = new THREE.Vector3();
   private readonly tmpMate = new THREE.Vector3();
 
@@ -44,6 +55,28 @@ export class Defender implements GameSystem {
   setActive(active: boolean): void {
     this.active = active;
     this.root.visible = active;
+  }
+
+  /** Match rules flip this on possession changes. */
+  setRole(role: DefenderRole): void {
+    if (this.role === role) return;
+    this.role = role;
+    this.blockTimer = 0;
+    this.contest = 0;
+    this.visual.setPose('idle');
+    // Role can flip mid-grab (we just won a rebound): go straight to attack.
+    if (role === 'offense' && this.ball.holder === this.id) {
+      this.pickAttackSpot();
+      this.offPhase = 'ATTACK';
+    } else {
+      this.offPhase = 'FETCH';
+    }
+  }
+
+  /** Match modes only: fight for loose balls while on defense (rebounds).
+   *  Sandbox keeps this off so practice balls are never stolen. */
+  setCompetitive(competitive: boolean): void {
+    this.competitive = competitive;
   }
 
   reset(): void {
@@ -82,15 +115,38 @@ export class Defender implements GameSystem {
 
   fixedUpdate(dt: number): void {
     if (!this.active) return;
-    const d = CONFIG.defender;
     const t = this.body.translation();
-    const pp = this.player.physicsPosition(this.tmpPlayer);
-    const mp = this.teammate.chestPosition(this.tmpMate);
+
+    if (this.role === 'defense') this.defenseTick(t, dt);
+    else this.offenseTick(t, dt);
+
+    // Facing integrates on the fixed step (it feeds held-ball placement).
+    let dFace = this.facingTarget - this.facing;
+    dFace = Math.atan2(Math.sin(dFace), Math.cos(dFace));
+    this.facing += dFace * Math.min(1, dt * CONFIG.bot.faceLerpRate);
+  }
+
+  private defenseTick(t: RAPIER.Vector3, dt: number): void {
+    const d = CONFIG.defender;
+    const bp = this.ball.position();
+
+    // Match play: a loose ball is a rebound battle, not something to guard.
+    if (this.competitive && this.ball.state === 'FREE' && this.ball.holder === null) {
+      this.stepToward(t, bp.x, bp.z, dt, 0.2);
+      this.visual.setPose(this.speedH > 0.3 ? 'jog' : 'idle');
+      if (
+        Math.hypot(bp.x - t.x, bp.z - t.z) <= CONFIG.bot.grabRadius &&
+        this.ball.tryGrab(this.id)
+      ) {
+        // ball:grabbed has already flipped our role to offense via the match
+        // rules; nothing else to do this tick.
+      }
+      return;
+    }
 
     // The threat is the ball, wherever it is — in the player's hands, the
     // teammate's, mid-flight, or loose. Guard spot: on the ball→rim line,
     // guardOffset behind the ball.
-    const bp = this.ball.position();
     const rimZ = CONFIG.hoop.rimCenterZ;
     let gx = -bp.x;
     let gz = rimZ - bp.z;
@@ -100,33 +156,10 @@ export class Defender implements GameSystem {
     const targetX = clamp(bp.x + gx * d.guardOffset, -CONFIG.court.width / 2 + 0.5, CONFIG.court.width / 2 - 0.5);
     const targetZ = clamp(bp.z + gz * d.guardOffset, d.minGuardZ, CONFIG.court.length - 0.5);
 
-    // Move; stop short of other bodies (a kinematic capsule would shove the
-    // player and would overlap the kinematic teammate).
-    const dx = targetX - t.x;
-    const dz = targetZ - t.z;
-    const dist = Math.hypot(dx, dz);
-    if (dist > 0.15) {
-      const step = Math.min(d.speed * dt, dist);
-      const nx = t.x + (dx / dist) * step;
-      const nz = t.z + (dz / dist) * step;
-      if (
-        Math.hypot(nx - pp.x, nz - pp.z) >= d.keepDistance &&
-        Math.hypot(nx - mp.x, nz - mp.z) >= d.keepDistance
-      ) {
-        this.body.setNextKinematicTranslation({ x: nx, y: t.y, z: nz });
-        this.speedH = step / dt;
-      } else {
-        this.speedH = 0;
-      }
-    } else {
-      this.speedH = 0;
-    }
+    this.stepToward(t, targetX, targetZ, dt, 0.15);
 
-    // Square to the ball.
+    // Square to the ball regardless of movement.
     this.facingTarget = Math.atan2(-(bp.x - t.x), -(bp.z - t.z));
-    let dFace = this.facingTarget - this.facing;
-    dFace = Math.atan2(Math.sin(dFace), Math.cos(dFace));
-    this.facing += dFace * Math.min(1, dt * CONFIG.bot.faceLerpRate);
 
     // Contest: hand up on any ball holder in range. Shooting only consults
     // the level while the player is the one shooting.
@@ -138,6 +171,171 @@ export class Defender implements GameSystem {
     this.visual.setPose(contesting ? 'call' : this.speedH > 0.3 ? 'jog' : 'idle');
   }
 
+  // ---- offense (match modes set role='offense' when it has possession) ----
+
+  private offenseTick(t: RAPIER.Vector3, dt: number): void {
+    this.contest = 0;
+    const b = CONFIG.bot;
+
+    if (this.ball.holder !== this.id) {
+      this.offPhase = 'FETCH';
+      const bp = this.ball.position();
+      if (this.ball.state === 'HELD') {
+        // Someone else holds it; match rules will flip our role shortly.
+        this.speedH = 0;
+        this.visual.setPose('idle');
+        return;
+      }
+      this.stepToward(t, bp.x, bp.z, dt, 0.2);
+      this.visual.setPose(this.speedH > 0.3 ? 'jog' : 'idle');
+      if (
+        this.ball.state === 'FREE' &&
+        Math.hypot(bp.x - t.x, bp.z - t.z) <= b.grabRadius &&
+        this.ball.tryGrab(this.id)
+      ) {
+        this.pickAttackSpot();
+        this.offPhase = 'ATTACK';
+        this.visual.setPose('hold');
+      }
+      return;
+    }
+
+    // Safety: holding but never assigned an attack (shouldn't happen, but a
+    // stale FETCH here would drive to (0,0) under the rim).
+    if (this.offPhase === 'FETCH') {
+      this.pickAttackSpot();
+      this.offPhase = 'ATTACK';
+    }
+
+    if (this.offPhase === 'WINDUP') {
+      this.faceToward(0, CONFIG.hoop.rimCenterZ, t);
+      this.windupTimer -= dt;
+      this.liftBallForShot(t, 1 - Math.max(0, this.windupTimer / b.shootWindupSec));
+      if (this.windupTimer <= 0) this.shoot(t);
+      return;
+    }
+
+    // ATTACK: drive to the chosen spot; if the player walls us off, swing to
+    // a different one instead of stalling forever.
+    this.holdBallAtChest(t);
+    this.visual.setPose('hold');
+    const res = this.stepToward(t, this.attackSpot.x, this.attackSpot.z, dt, CONFIG.bot.arriveRadius);
+    if (res === 'arrived') {
+      this.offPhase = 'WINDUP';
+      this.windupTimer = b.shootWindupSec;
+      this.visual.setPose('shoot');
+      this.faceToward(0, CONFIG.hoop.rimCenterZ, t);
+    } else if (res === 'blocked') {
+      this.blockTimer += dt;
+      if (this.blockTimer >= CONFIG.defender.stallSec) {
+        this.pickAttackSpot();
+        this.blockTimer = 0;
+      }
+    } else {
+      this.blockTimer = 0;
+    }
+  }
+
+  private pickAttackSpot(): void {
+    const spots = CONFIG.bot.spots;
+    const s = spots[Math.floor(Math.random() * spots.length)] ?? spots[0]!;
+    this.attackSpot.set(s.x, 0, s.z);
+  }
+
+  private holdBallAtChest(t: RAPIER.Vector3): void {
+    if (this.ball.holder !== this.id) return;
+    const b = CONFIG.bot;
+    const fx = -Math.sin(this.facing);
+    const fz = -Math.cos(this.facing);
+    this.ball.setHeldTransform({
+      x: t.x + fx * b.holdForward,
+      y: this.feetY(t.y) + b.chestHeight,
+      z: t.z + fz * b.holdForward,
+    });
+  }
+
+  private liftBallForShot(t: RAPIER.Vector3, k: number): void {
+    if (this.ball.holder !== this.id) return;
+    const b = CONFIG.bot;
+    const fx = -Math.sin(this.facing);
+    const fz = -Math.cos(this.facing);
+    const y0 = this.feetY(t.y) + b.chestHeight;
+    const y1 = this.feetY(t.y) + b.shootReleaseHeight;
+    const s = smoothstep(k < 0 ? 0 : k > 1 ? 1 : k);
+    const fwd = b.holdForward - b.shootPullback * s;
+    this.ball.setHeldTransform({
+      x: t.x + fx * fwd,
+      y: y0 + (y1 - y0) * s,
+      z: t.z + fz * fwd,
+    });
+  }
+
+  /** Same skill table as the teammate: shared pipeline, synthesized error. */
+  private shoot(t: RAPIER.Vector3): void {
+    const b = CONFIG.bot;
+    const bp = this.ball.position();
+    const release: Vec3 = { x: bp.x, y: bp.y, z: bp.z };
+    const dRim = Math.hypot(t.x, t.z - CONFIG.hoop.rimCenterZ);
+    const dN = Math.min(1, dRim / CONFIG.court.threePointRadius);
+    const pMake = b.makeProbNear + (b.makeProbFar - b.makeProbNear) * dN;
+    const e =
+      Math.random() < pMake
+        ? 0
+        : (Math.random() < 0.5 ? -1 : 1) *
+          (b.missErrorMin + Math.random() * (b.missErrorMax - b.missErrorMin));
+    const shot = computeShot(release, e);
+    this.ball.launch(shot.velocity, shot.spin, 'shot', this.id, shot.flightTime, {
+      x: t.x,
+      y: this.feetY(t.y),
+      z: t.z,
+    });
+    this.offPhase = 'FETCH';
+    this.visual.setPose('idle');
+  }
+
+  private faceToward(x: number, z: number, t: RAPIER.Vector3): void {
+    this.facingTarget = Math.atan2(-(x - t.x), -(z - t.z));
+  }
+
+  private feetY(centerY: number): number {
+    return centerY - (CONFIG.bot.capsuleHalfHeight + CONFIG.bot.capsuleRadius);
+  }
+
+  /** Kinematic steering with stop-short vs other bodies. */
+  private stepToward(
+    t: RAPIER.Vector3,
+    x: number,
+    z: number,
+    dt: number,
+    arriveRadius: number,
+  ): 'arrived' | 'blocked' | 'moving' {
+    const d = CONFIG.defender;
+    const dx = x - t.x;
+    const dz = z - t.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist <= arriveRadius) {
+      this.speedH = 0;
+      return 'arrived';
+    }
+    const step = Math.min(d.speed * dt, dist);
+    const nx = t.x + (dx / dist) * step;
+    const nz = t.z + (dz / dist) * step;
+    const pp = this.player.physicsPosition(this.tmpPlayer);
+    let blocked = Math.hypot(nx - pp.x, nz - pp.z) < d.keepDistance;
+    if (!blocked && this.teammate.isActive) {
+      const mp = this.teammate.chestPosition(this.tmpMate);
+      blocked = Math.hypot(nx - mp.x, nz - mp.z) < d.keepDistance;
+    }
+    if (blocked) {
+      this.speedH = 0;
+      return 'blocked';
+    }
+    this.body.setNextKinematicTranslation({ x: nx, y: t.y, z: nz });
+    this.speedH = step / dt;
+    this.facingTarget = Math.atan2(-dx, -dz);
+    return 'moving';
+  }
+
   update(dt: number, _alpha: number): void {
     this.visual.group.rotation.y = this.facing;
     this.visual.update(dt, this.speedH);
@@ -146,4 +344,8 @@ export class Defender implements GameSystem {
 
 function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
+}
+
+function smoothstep(t: number): number {
+  return t * t * (3 - 2 * t);
 }

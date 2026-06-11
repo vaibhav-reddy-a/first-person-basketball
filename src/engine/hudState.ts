@@ -18,6 +18,8 @@ export interface HudState {
   score: number;
   stats: { makes: number; attempts: number; streak: number };
   possession: ActorId | null;
+  /** Non-null while a match mode is running. */
+  match: { you: number; opp: number; target: number } | null;
 }
 
 export const HUD_STATE: HudState = {
@@ -30,6 +32,7 @@ export const HUD_STATE: HudState = {
   score: 0,
   stats: { makes: 0, attempts: 0, streak: 0 },
   possession: null,
+  match: null,
 };
 
 /** Fresh-session reset (mode start). */
@@ -41,4 +44,5 @@ export function resetHudState(): void {
   HUD_STATE.stats.attempts = 0;
   HUD_STATE.stats.streak = 0;
   HUD_STATE.possession = null;
+  HUD_STATE.match = null;
 }
