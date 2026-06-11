@@ -3,6 +3,7 @@ import type { Ball } from '../ball/Ball';
 import { CONFIG } from '../config';
 import { HUD_STATE } from '../engine/hudState';
 import type { EngineContext, GameSystem } from '../engine/types';
+import type { Passing } from './Passing';
 import type { PlayerController } from './PlayerController';
 import type { Shooting } from './Shooting';
 
@@ -23,6 +24,7 @@ export class Possession implements GameSystem {
     private readonly player: PlayerController,
     private readonly ball: Ball,
     private readonly shooting: Shooting,
+    private readonly passing: Passing,
   ) {}
 
   init(ctx: EngineContext): void {
@@ -30,8 +32,8 @@ export class Possession implements GameSystem {
   }
 
   fixedUpdate(dt: number): void {
-    // Shooting owns the held ball (pocket gather, release path) while active.
-    if (this.shooting.active) return;
+    // Shooting/Passing own the held ball (gather, windup, release) while active.
+    if (this.shooting.active || this.passing.active) return;
 
     const cfg = CONFIG.possession;
     this.player.physicsPosition(this.playerPos);

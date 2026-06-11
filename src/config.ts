@@ -155,6 +155,55 @@ export const CONFIG = {
     handSyncAmp: 0.12, // right-hand vertical travel following the dribble
   },
 
+  pass: {
+    lobDistance: 6.0, // beyond this, lob instead of chest pass
+    chestAngleDeg: 12,
+    lobAngleDeg: 40,
+    leadFactor: 1.0, // how much of receiver velocity × flight time to lead
+    backspinRadPerSec: 6,
+    holdOffset: { x: 0.0, y: -0.22, z: -0.42 }, // ball at chest during windup (camera space)
+    receiverChestOffset: 0.4, // aim height above receiver capsule center
+    fallbackSpeed: 4, // degenerate solve: soft toss toward the receiver
+    fallbackUp: 2.5,
+  },
+
+  bot: {
+    jogSpeed: 3.2,
+    capsuleRadius: 0.3,
+    capsuleHalfHeight: 0.6,
+    chestHeight: 1.3, // ball hold/catch height above feet
+    spots: [
+      // get-open destinations the bot picks from (world x/z)
+      { x: 4.5, z: 4.5 },
+      { x: -4.5, z: 4.5 },
+      { x: 5.5, z: 2.2 },
+      { x: -5.5, z: 2.2 },
+      { x: 0, z: 7.5 },
+    ],
+    spawn: { x: 4.5, z: 4.5 },
+    arriveRadius: 0.5,
+    callDelaySec: 2.0, // player holding this long -> raise hand + call
+    decideDelaySec: 0.9, // pause after catching before shoot/pass decision
+    shootMaxDist: 7.5,
+    shootProbability: 0.45, // chance DECIDE picks a shot when in range
+    makeProbNear: 0.85, // shot success probability at the rim...
+    makeProbFar: 0.45, // ...at three-point range
+    missErrorMin: 0.5, // |e| range fed to the shared shot error model on a miss
+    missErrorMax: 1.1,
+    catchRadius: 0.9, // assisted catch sphere at the chest
+    grabRadius: 1.2, // loose-ball pickup reach
+    shootWindupSec: 0.35,
+    passWindupSec: 0.25,
+    shootReleaseHeight: 1.95, // ball leaves above the head
+    keepDistance: 1.1, // bot stops short of the player instead of shoving
+    grabGuardSec: 0.5, // pause before re-catching after releasing
+    holdForward: 0.35, // held ball distance in front of the chest
+    shootPullback: 0.2, // ball pulls in toward the head during shot windup
+    colliderFriction: 0.5,
+    faceLerpRate: 10, // facing smoothing (fixed-step; affects launch origins)
+    chaseBias: 0.5, // bot must be this much closer than the player to chase a loose ball
+  },
+
   catch: {
     radius: 0.6, // catch sphere radius ("~1.2m sphere")
     ahead: 0.8, // sphere center this far in front of the camera

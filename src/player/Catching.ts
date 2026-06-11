@@ -88,7 +88,7 @@ export class Catching implements GameSystem {
       z: clamp(p.z - Math.cos(ang) * dist, sp.courtMargin, court.length - sp.courtMargin),
     };
 
-    const target: Vec3Like = { x: p.x, y: p.y + 0.4, z: p.z }; // chest
+    const target: Vec3Like = { x: p.x, y: p.y + CONFIG.pass.receiverChestOffset, z: p.z };
     const sol = solveShot(spawn, target, sp.lobAngleDeg * DEG2RAD, 9.81 * CONFIG.physics.gravityScale, {
       maxAngleRad: CONFIG.shot.maxLaunchAngleDeg * DEG2RAD,
     });

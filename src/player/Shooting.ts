@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Ball } from '../ball/Ball';
+import { computeShot, launchAngleFor, rimTargetFrom } from '../ball/shotMath';
 import { solveShot } from '../ball/shotSolver';
 import { CONFIG } from '../config';
 import { HUD_STATE } from '../engine/hudState';
@@ -59,6 +60,10 @@ export class Shooting implements GameSystem {
     private readonly ball: Ball,
   ) {}
 
+  /** Set by main wiring: blocks charge start while another action (passing)
+   *  controls the held ball. */
+  blockedBy: (() => boolean) | null = null;
+
   /** True while charging or releasing — Possession yields ball control. */
   get active(): boolean {
     return this.phase !== 'IDLE';
@@ -109,7 +114,13 @@ export class Shooting implements GameSystem {
 
     switch (this.phase) {
       case 'IDLE':
-        if (this.ball.holder === 'player' && input.consumeMousePress(0)) this.startCharge();
+        if (
+          this.ball.holder === 'player' &&
+          !this.blockedBy?.() &&
+          input.consumeMousePress(0)
+        ) {
+          this.startCharge();
+        }
         break;
       case 'CHARGING':
         this.tickCharge(dt);
@@ -204,63 +215,14 @@ export class Shooting implements GameSystem {
 
   /** Solve at the actual ball position at the release instant, then perturb. */
   private launchShot(): void {
-    const s = CONFIG.shot;
-    const g = 9.81 * CONFIG.physics.gravityScale;
-    const e = this.error;
     const P = this.ball.position();
-    const rim = { x: 0, y: CONFIG.hoop.rimHeight, z: CONFIG.hoop.rimCenterZ };
-
-    const dx = rim.x - P.x;
-    const dz = rim.z - P.z;
-    const d = Math.hypot(dx, dz) || 1e-3;
-    const ux = dx / d;
-    const uz = dz / d;
-    const target = {
-      x: rim.x + ux * s.depthBias,
-      y: rim.y + s.targetHeightEps,
-      z: rim.z + uz * s.depthBias,
-    };
-
-    const theta = launchAngleFor(d) + s.angleErrorScaleDeg * DEG2RAD * e;
-    const sol = solveShot(P, target, theta, g, {
-      maxAngleRad: s.maxLaunchAngleDeg * DEG2RAD,
-      descentMargin: s.descentMargin,
+    const shot = computeShot(P, this.error, {
+      moving: this.errorMoving,
+      airborne: this.errorAirborne,
     });
-
-    // Point-blank under the rim the solver has no solution (returns zero
-    // velocity) — fall back to a believable little pop toss at the rim.
-    const vel =
-      sol.velocity.x === 0 && sol.velocity.y === 0 && sol.velocity.z === 0
-        ? { x: ux * s.fallbackTossForward, y: s.fallbackTossUp, z: uz * s.fallbackTossForward }
-        : sol.velocity;
-
-    // Depth error: speed multiplier on the (re-)solved velocity.
-    let vx = vel.x * (1 + s.speedErrorScale * e);
-    let vy = vel.y * (1 + s.speedErrorScale * e);
-    let vz = vel.z * (1 + s.speedErrorScale * e);
-
-    // Lateral scatter: zero for a perfect, planted, grounded release.
-    const sigmaDeg =
-      s.yawSigmaPerErrorDeg * Math.abs(e) +
-      (this.errorMoving ? s.yawSigmaMoveDeg : 0) +
-      (this.errorAirborne ? s.yawSigmaAirDeg : 0);
-    if (sigmaDeg > 0) {
-      const psi = gaussian() * sigmaDeg * DEG2RAD;
-      const cos = Math.cos(psi);
-      const sin = Math.sin(psi);
-      const rx = vx * cos + vz * sin;
-      vz = -vx * sin + vz * cos;
-      vx = rx;
-    }
-
-    const spin = {
-      x: -uz * s.backspinRadPerSec,
-      y: 0,
-      z: ux * s.backspinRadPerSec,
-    };
     const feet = this.player.physicsPosition(this.tmpB);
     this.debugShotLive = false;
-    this.ball.launch({ x: vx, y: vy, z: vz }, spin, 'shot', 'player', sol.flightTime, {
+    this.ball.launch(shot.velocity, shot.spin, 'shot', 'player', shot.flightTime, {
       x: feet.x,
       y: feet.y,
       z: feet.z,
@@ -271,28 +233,12 @@ export class Shooting implements GameSystem {
   /** G key: zero-error solver shot from the FT line — rim/CCD verification. */
   private debugToss(): void {
     if (this.ball.state === 'HELD') return;
-    const s = CONFIG.shot;
     const release = CONFIG.debug.tossRelease;
-    const rim = { x: 0, y: CONFIG.hoop.rimHeight, z: CONFIG.hoop.rimCenterZ };
-    const dx = rim.x - release.x;
-    const dz = rim.z - release.z;
-    const d = Math.hypot(dx, dz) || 1;
-    const ux = dx / d;
-    const uz = dz / d;
-    const target = {
-      x: rim.x + ux * s.depthBias,
-      y: rim.y + s.targetHeightEps,
-      z: rim.z + uz * s.depthBias,
-    };
-    const sol = solveShot(release, target, launchAngleFor(d), 9.81 * CONFIG.physics.gravityScale, {
-      maxAngleRad: s.maxLaunchAngleDeg * DEG2RAD,
-      descentMargin: s.descentMargin,
-    });
-    if (!sol.valid) return;
+    const shot = computeShot(release, 0);
+    if (!shot.valid) return; // don't reset the ball for a non-arcing toss
     this.ball.resetTo(release);
-    const spin = { x: -uz * s.backspinRadPerSec, y: 0, z: ux * s.backspinRadPerSec };
     this.debugShotLive = true;
-    this.ball.launch(sol.velocity, spin, 'shot', 'player', sol.flightTime);
+    this.ball.launch(shot.velocity, shot.spin, 'shot', 'player', shot.flightTime);
   }
 
   /** Distance/movement-scaled meter parameters, recomputed live each tick. */
@@ -320,17 +266,7 @@ export class Shooting implements GameSystem {
   private updatePreview(): void {
     const s = CONFIG.shot;
     const P = this.camSpaceToWorld(CONFIG.shot.release, this.tmpA);
-    const rim = { x: 0, y: CONFIG.hoop.rimHeight, z: CONFIG.hoop.rimCenterZ };
-    const dx = rim.x - P.x;
-    const dz = rim.z - P.z;
-    const d = Math.hypot(dx, dz) || 1e-3;
-    const ux = dx / d;
-    const uz = dz / d;
-    const target = {
-      x: rim.x + ux * s.depthBias,
-      y: rim.y + s.targetHeightEps,
-      z: rim.z + uz * s.depthBias,
-    };
+    const { target, d } = rimTargetFrom(P);
     const g = 9.81 * CONFIG.physics.gravityScale;
     const sol = solveShot(P, target, launchAngleFor(d), g, {
       maxAngleRad: s.maxLaunchAngleDeg * DEG2RAD,
@@ -359,23 +295,10 @@ export class Shooting implements GameSystem {
   }
 }
 
-function launchAngleFor(d: number): number {
-  const s = CONFIG.shot;
-  const dN = Math.min(1, d / CONFIG.court.threePointRadius);
-  return lerp(s.launchAngleNearDeg, s.launchAngleFarDeg, dN) * DEG2RAD;
-}
-
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
 
 function smoothstep(t: number): number {
   return t * t * (3 - 2 * t);
-}
-
-/** Box-Muller standard normal. */
-function gaussian(): number {
-  const u = 1 - Math.random();
-  const v = Math.random();
-  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
 }

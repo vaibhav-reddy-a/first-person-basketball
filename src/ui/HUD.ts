@@ -36,6 +36,9 @@ export class HUD implements GameSystem {
   private toastAge = 0;
   private toastLive = false;
   private controlsVisible = false;
+  private crosshairEl!: HTMLElement;
+  private ballChipEl!: HTMLElement;
+  private lastPossession: string | null = 'unset';
 
   init(ctx: EngineContext): void {
     this.ctx = ctx;
@@ -45,7 +48,14 @@ export class HUD implements GameSystem {
     document.head.appendChild(style);
 
     const root = el('div', 'hud-root');
-    root.appendChild(el('div', 'hud-crosshair'));
+    this.crosshairEl = el('div', 'hud-crosshair');
+    root.appendChild(this.crosshairEl);
+    this.ballChipEl = el('div', 'hud-ball-chip');
+    const dot = el('span', 'hud-ball-dot');
+    const label = el('span', 'hud-ball-label');
+    label.textContent = 'BALL';
+    this.ballChipEl.append(dot, label);
+    root.appendChild(this.ballChipEl);
     root.appendChild(this.buildScorePanel());
     root.appendChild(this.buildMeter());
     this.toastEl = el('div', 'hud-toast');
@@ -66,12 +76,16 @@ export class HUD implements GameSystem {
     ctx.events.on('shot:graded', ({ grade }) => {
       this.showToast(grade, GRADE_CLASS[grade]);
     });
-    ctx.events.on('shot:scored', ({ points, swish }) => {
-      this.showToast(`+${points}`, 'hud-toast--score');
-      if (swish) {
-        const s = el('span', 'hud-toast-swish');
-        s.textContent = ' SWISH!';
-        this.toastEl.appendChild(s);
+    ctx.events.on('shot:scored', ({ points, swish, by }) => {
+      if (by === 'player') {
+        this.showToast(`+${points}`, 'hud-toast--score');
+        if (swish) {
+          const s = el('span', 'hud-toast-swish');
+          s.textContent = ' SWISH!';
+          this.toastEl.appendChild(s);
+        }
+      } else {
+        this.showToast(`BOT SCORES +${points}`, 'hud-toast--bot');
       }
     });
     ctx.events.on('ball:outOfBounds', () => {
@@ -89,6 +103,7 @@ export class HUD implements GameSystem {
   update(dt: number, _alpha: number): void {
     this.syncScore();
     this.syncMeter();
+    this.syncPossession();
 
     // Toast lifetime is config-driven; read at point of use (debug panel may
     // change it live). CSS handles the actual fade.
@@ -117,6 +132,15 @@ export class HUD implements GameSystem {
       this.streakEl.textContent = `STREAK ${stats.streak}`;
       this.streakEl.classList.toggle('hot', stats.streak >= 2);
     }
+  }
+
+  private syncPossession(): void {
+    const p = HUD_STATE.possession;
+    if (p === this.lastPossession) return;
+    this.lastPossession = p;
+    const mine = p === 'player';
+    this.ballChipEl.classList.toggle('show', mine);
+    this.crosshairEl.classList.toggle('has-ball', mine);
   }
 
   private syncMeter(): void {
@@ -211,7 +235,7 @@ const CONTROL_ROWS: Array<[string, string, boolean]> = [
   ['Space', 'Jump', false],
   ['LMB hold/release', 'Shoot', false],
   ['T', 'Trajectory preview', false],
-  ['E', 'Pass', true],
+  ['E', 'Pass to bot', false],
   ['B', 'Spawn practice ball', false],
   ['R', 'Reset ball', false],
   ['G', 'Debug free-throw', false],
@@ -248,6 +272,28 @@ const HUD_CSS = `
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.6);
   box-shadow: 0 0 3px rgba(0, 0, 0, 0.6);
+}
+.hud-crosshair.has-ball {
+  background: #ffb14d;
+  box-shadow: 0 0 7px rgba(255, 150, 40, 0.85);
+}
+
+.hud-ball-chip {
+  position: absolute; left: 50%; bottom: 11%;
+  transform: translateX(-50%);
+  display: flex; align-items: center; gap: 7px;
+  padding: 5px 13px;
+  background: rgba(18, 22, 28, 0.55);
+  border-radius: 14px;
+  font-size: 12px; font-weight: 600; letter-spacing: 0.14em;
+  color: #ffb14d;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.hud-ball-chip.show { opacity: 1; }
+.hud-ball-dot {
+  width: 9px; height: 9px; border-radius: 50%;
+  background: #e8762e;
 }
 
 .hud-score {
@@ -303,6 +349,7 @@ const HUD_CSS = `
 .hud-toast--late { color: #ff6b52; }
 .hud-toast--score { color: #ffffff; }
 .hud-toast--oob { color: #ff8a70; }
+.hud-toast--bot { color: #b9c3cf; font-size: 22px; }
 .hud-toast-swish {
   color: #ffd75e;
   text-shadow: 0 0 10px rgba(255, 200, 60, 0.75);

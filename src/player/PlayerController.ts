@@ -176,6 +176,11 @@ export class PlayerController implements GameSystem {
     return out.set(t.x, t.y, t.z);
   }
 
+  linearVelocity(out: THREE.Vector3): THREE.Vector3 {
+    const v = this.body.linvel();
+    return out.set(v.x, v.y, v.z);
+  }
+
   /** Small decaying camera shake (catch impact, landings). */
   addShake(strength: number): void {
     this.shakeStrength = strength;
