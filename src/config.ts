@@ -185,7 +185,8 @@ export const CONFIG = {
     callDelaySec: 2.0, // player holding this long -> raise hand + call
     decideDelaySec: 0.9, // pause after catching before shoot/pass decision
     shootMaxDist: 7.5,
-    shootProbability: 0.45, // chance DECIDE picks a shot when in range
+    passBias: 1.0, // pass back only if the player is this much closer to the rim
+    driveToDist: 6.0, // out of range with no better option: drive to this rim distance
     makeProbNear: 0.85, // shot success probability at the rim...
     makeProbFar: 0.45, // ...at three-point range
     missErrorMin: 0.5, // |e| range fed to the shared shot error model on a miss

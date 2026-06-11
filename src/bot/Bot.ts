@@ -17,6 +17,7 @@ type BotState =
   | 'CALL' // hand up, asking for the ball
   | 'CHASE' // rebound: run to the (predicted) loose ball
   | 'DECIDE' // holding the ball, thinking
+  | 'DRIVE' // holding the ball, moving into shooting range
   | 'WINDUP_SHOOT'
   | 'WINDUP_PASS';
 
@@ -186,7 +187,16 @@ export class Bot implements GameSystem {
         if (this.decideTimer <= 0) this.decide(t);
         break;
       }
+      case 'DRIVE': {
+        this.holdBallAtChest(t, 1);
+        this.visual.setPose('hold');
+        if (this.moveToward(t, this.spot.x, this.spot.z, dt)) this.decide(t);
+        break;
+      }
       case 'WINDUP_SHOOT': {
+        // Keep squaring up — the ball lift follows facing, and launching off
+        // a stale heading is what makes the shot path look wrong.
+        this.faceToward(0, CONFIG.hoop.rimCenterZ, t);
         this.windupTimer -= dt;
         const k = 1 - Math.max(0, this.windupTimer / b.shootWindupSec);
         this.liftBallForShot(t, k);
@@ -204,7 +214,10 @@ export class Bot implements GameSystem {
 
     // If the bot somehow lost the ball outside its action states, recover.
     if (
-      (this.state === 'DECIDE' || this.state === 'WINDUP_SHOOT' || this.state === 'WINDUP_PASS') &&
+      (this.state === 'DECIDE' ||
+        this.state === 'DRIVE' ||
+        this.state === 'WINDUP_SHOOT' ||
+        this.state === 'WINDUP_PASS') &&
       this.ball.holder !== 'bot'
     ) {
       this.pickNewSpot();
@@ -232,19 +245,36 @@ export class Bot implements GameSystem {
     this.holdStart.copy(this.ball.position());
   }
 
+  /**
+   * Positional decision, not a coin flip: pass back only when the player is
+   * meaningfully closer to the rim; otherwise shoot if in range, and if out
+   * of range with no better option, drive into range first.
+   */
   private decide(t: RAPIER.Vector3): void {
     const b = CONFIG.bot;
-    const dRim = Math.hypot(t.x, t.z - CONFIG.hoop.rimCenterZ);
-    if (dRim <= b.shootMaxDist && Math.random() < b.shootProbability) {
-      this.state = 'WINDUP_SHOOT';
-      this.windupTimer = b.shootWindupSec;
-      this.visual.setPose('shoot');
-      this.faceToward(0, CONFIG.hoop.rimCenterZ, t);
-    } else {
+    const rimZ = CONFIG.hoop.rimCenterZ;
+    const dBot = Math.hypot(t.x, t.z - rimZ);
+    const pp = this.player.physicsPosition(this.tmpB);
+    const dPlayer = Math.hypot(pp.x, pp.z - rimZ);
+
+    if (dPlayer + b.passBias < dBot) {
       this.state = 'WINDUP_PASS';
       this.windupTimer = b.passWindupSec;
       this.visual.setPose('hold');
+      return;
     }
+    if (dBot <= b.shootMaxDist) {
+      this.state = 'WINDUP_SHOOT';
+      this.windupTimer = b.shootWindupSec;
+      this.visual.setPose('shoot');
+      this.faceToward(0, rimZ, t);
+      return;
+    }
+    // Too deep to shoot and the player isn't better positioned: drive to a
+    // spot on the line toward the rim, then re-decide (which will shoot).
+    const k = b.driveToDist / Math.max(dBot, 1e-3);
+    this.spot.set(t.x * k, 0, rimZ + (t.z - rimZ) * k);
+    this.state = 'DRIVE';
   }
 
   private shoot(t: RAPIER.Vector3): void {
@@ -356,10 +386,14 @@ export class Bot implements GameSystem {
       return true; // close enough — treat as arrived rather than shoving
     }
 
+    const wasStill = this.speedH < 0.1;
     this.body.setNextKinematicTranslation({ x: nx, y: t.y, z: nz });
     this.speedH = step / dt;
     // Heading for forward = (−sinθ, −cosθ): θ = atan2(−dx, −dz).
     this.facingTarget = Math.atan2(-dx, -dz);
+    // Starting to run from a standstill snaps the heading — easing through a
+    // 180° turn while already moving reads as moonwalking.
+    if (wasStill) this.facing = this.facingTarget;
     return false;
   }
 
