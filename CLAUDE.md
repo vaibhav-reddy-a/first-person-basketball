@@ -54,7 +54,7 @@ src/
 ## Phase 2 milestones (user-requested expansion, 2026-06-11)
 
 - [x] **M8 — Mode framework:** main/pause menu (Esc), engine pause with WAIT_LOCK resume, GameMode contract + SandboxMode, ActorId widening, Bot id/setActive/reset, PlayerController.reset.
-- [ ] **M9 — Defenders:** defensive AI (mark, cut off drives, contest shots, chase loose balls), shot-contest pressure shrinking the meter windows.
+- [x] **M9 — Defenders:** guarding AI on the player→rim line, close-outs, hand-up contest inside contestRadius feeding a 0..1 contest level that shrinks the shot-meter windows (meter.contestWindowPenalty); "Practice vs Defender" sandbox menu entry; defender plays no offense until M10 match rules. Bot aim fixes landed alongside (no shooting from behind the board/under the rim; drives to nearest legal spot; gentler miss model).
 - [ ] **M10 — 1v1 match mode:** player vs one defender, first-to-N scoring, check-ball, win/restart. (User chose 1v1-first over 2v2.)
 - [ ] **M11 — 2v2:** player + teammate vs two defenders, reusing M9/M10 pieces.
 
