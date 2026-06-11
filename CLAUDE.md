@@ -43,7 +43,7 @@ src/
 
 ## Milestones
 
-- [ ] **M1 — Skeleton:** Vite + TS project, render loop, fixed-timestep physics, half court with lines, hoop (backboard + rim colliders + visual net), a bouncing ball retaining ~75% bounce height.
+- [x] **M1 — Skeleton:** Vite + TS project, render loop, fixed-timestep physics, half court with lines, hoop (backboard + rim colliders + visual net), a bouncing ball retaining ~75% bounce height. *(Committed; bounce-feel and rim-rattle verification by user pending. Debug keys: R = reset drop, G = perfect solver toss from FT line.)*
 - [ ] **M2 — Player:** pointer-lock mouse look, WASD + Shift sprint + Space jump, capsule rigidbody with weighty acceleration; procedural arms with sway, bob, rotational lag.
 - [ ] **M3 — Possession:** auto-pickup near loose ball, held pose, auto-dribble (hand syncs with kinematic bounce).
 - [ ] **M4 — Shooting** (built in main session only, no deadline — tuned until it feels right): hold-LMB shot meter, timing → accuracy via the analytic solver, distance/movement-scaled meter, HUD toasts, swish detection, 2/3-point scoring, trajectory preview (T).
@@ -59,6 +59,12 @@ After each milestone: `npx tsc --noEmit`, commit with a descriptive message, tic
 - Parallel subagents are used only for independent modules with frozen interfaces (court polish, ui/, audio/, bot visual body), each confined to its own directory.
 - A review subagent runs after M4 and M6 checking for: physics outside the fixed timestep, hardcoded tuning constants, frame-rate-dependent math, module-boundary violations.
 
+## Plan amendments (approved 2026-06-11)
+
+- Rim collider centers sit on a circle of radius `rimInnerRadius + rimTubeRadius` (0.2496m) — the tube centerline of a torus whose opening is 0.2286m. The visual torus uses the same two config values.
+- Rim collider count defaults to **24** (`CONFIG.hoop.rimColliderCount`).
+- Out-of-bounds rule: sensor ring beyond the apron (plus under-floor catcher) emits `ball:outOfBounds`; the ball respawns at the free-throw line after `CONFIG.oob.respawnDelaySec` (1s) and emits `ball:respawned`. Both events are in the `GameEvents` map.
+
 ## Status
 
-Architecture plan delivered; awaiting user approval before any implementation.
+M1 committed (8c71ee2). Interfaces are now **frozen**: the module contracts live in `src/engine/types.ts` (GameEvents, EngineContext, GameSystem) and `src/ball/Ball.ts` (BallApi, BallState); the pure solver API is `src/ball/shotSolver.ts`. Subagents build against these without modifying them. Next: M2 (player + arms) in main session, with parallel subagents for court polish, ui/, audio/ per the plan.
