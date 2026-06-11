@@ -271,8 +271,9 @@ export class Bot implements GameSystem {
 
   /**
    * Positional decision, not a coin flip: pass back only when the player is
-   * meaningfully closer to the rim; otherwise shoot if in range, and if out
-   * of range with no better option, drive into range first.
+   * meaningfully closer to the rim; shoot only from a legal shooting spot
+   * (in front of the board, in range, with room for an arc); otherwise
+   * drive to the nearest spot and re-decide there.
    */
   private decide(t: RAPIER.Vector3): void {
     const b = CONFIG.bot;
@@ -287,17 +288,27 @@ export class Bot implements GameSystem {
       this.visual.setPose('hold');
       return;
     }
-    if (dBot <= b.shootMaxDist) {
+    // A shot from behind the board targets straight through it; a shot from
+    // under the rim has no ballistic solution. Both must drive out first.
+    const canShoot = dBot <= b.shootMaxDist && dBot >= b.minShootDist && t.z >= b.minShootZ;
+    if (canShoot) {
       this.state = 'WINDUP_SHOOT';
       this.windupTimer = b.shootWindupSec;
       this.visual.setPose('shoot');
       this.faceToward(0, rimZ, t);
       return;
     }
-    // Too deep to shoot and the player isn't better positioned: drive to a
-    // spot on the line toward the rim, then re-decide (which will shoot).
-    const k = b.driveToDist / Math.max(dBot, 1e-3);
-    this.spot.set(t.x * k, 0, rimZ + (t.z - rimZ) * k);
+    // All configured spots are legal shooting positions; head to the nearest.
+    let best = CONFIG.bot.spots[0]!;
+    let bestD = Infinity;
+    for (const s of CONFIG.bot.spots) {
+      const d = Math.hypot(s.x - t.x, s.z - t.z);
+      if (d < bestD) {
+        bestD = d;
+        best = s;
+      }
+    }
+    this.spot.set(best.x, 0, best.z);
     this.state = 'DRIVE';
   }
 
