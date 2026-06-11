@@ -64,6 +64,9 @@ export class Shooting implements GameSystem {
    *  controls the held ball. */
   blockedBy: (() => boolean) | null = null;
 
+  /** Set by main wiring: 0..1 defensive contest pressure (shrinks windows). */
+  contestLevel: (() => number) | null = null;
+
   /** True while charging or releasing — Possession yields ball control. */
   get active(): boolean {
     return this.phase !== 'IDLE';
@@ -249,10 +252,12 @@ export class Shooting implements GameSystem {
     const dN = Math.min(1, d / CONFIG.court.threePointRadius);
     const moving = this.player.horizontalSpeed > m.moveSpeedThreshold;
     const airborne = !this.player.isGrounded;
+    const contest = this.contestLevel?.() ?? 0;
     const scale =
       lerp(1, m.windowShrinkFar, dN) *
       (moving ? m.movePenaltyWindow : 1) *
-      (airborne ? m.airPenaltyWindow : 1);
+      (airborne ? m.airPenaltyWindow : 1) *
+      (1 - contest * (1 - m.contestWindowPenalty));
     return {
       pw: m.perfectHalfBase * scale,
       gw: m.goodHalfBase * scale,

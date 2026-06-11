@@ -1,12 +1,14 @@
 import type { Ball } from '../ball/Ball';
 import type { Bot } from '../bot/Bot';
+import type { Defender } from '../bot/Defender';
 import type { PlayerController } from '../player/PlayerController';
 
-/** Everything a mode may arrange. Grows in M9/M10 (defenders, rules). */
+/** Everything a mode may arrange. Grows in M10 (match rules). */
 export interface ModeWorld {
   player: PlayerController;
   ball: Ball;
   teammate: Bot;
+  defender: Defender;
 }
 
 /**

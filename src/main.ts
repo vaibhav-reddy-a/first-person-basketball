@@ -1,6 +1,7 @@
 import { AudioEngine } from './audio/AudioEngine';
 import { Ball } from './ball/Ball';
 import { Bot } from './bot/Bot';
+import { Defender } from './bot/Defender';
 import { Court } from './court/Court';
 import { Hoop } from './court/Hoop';
 import { Engine } from './engine/Engine';
@@ -21,9 +22,11 @@ async function main(): Promise<void> {
   const player = new PlayerController();
   const ball = new Ball();
   const bot = new Bot(player, ball);
+  const defender = new Defender(player, ball);
   const shooting = new Shooting(player, ball);
   const passing = new Passing(player, ball, bot, shooting);
   shooting.blockedBy = () => passing.active;
+  shooting.contestLevel = () => defender.contestLevel();
   engine.register(new Court());
   engine.register(new Hoop());
   engine.register(player);
@@ -33,8 +36,12 @@ async function main(): Promise<void> {
   engine.register(new Possession(player, ball, shooting, passing));
   engine.register(new Catching(player, ball));
   engine.register(bot);
+  engine.register(defender);
   engine.register(
-    new ModeManager(engine, { player, ball, teammate: bot }, [new SandboxMode()]),
+    new ModeManager(engine, { player, ball, teammate: bot, defender }, [
+      new SandboxMode(false),
+      new SandboxMode(true),
+    ]),
   );
   engine.register(new HUD());
   engine.register(new AudioEngine());

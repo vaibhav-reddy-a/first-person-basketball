@@ -120,7 +120,7 @@ export class BotBody implements BotBodyApi {
   private wavePhase = 0;
   private breathePhase = 0;
 
-  constructor() {
+  constructor(jerseyColor: number = JERSEY) {
     // Skeleton heights derived from the bot capsule (total height = 1.8m at
     // default config) so the visual body matches the physical proportions.
     const totalH = 2 * (CONFIG.bot.capsuleHalfHeight + CONFIG.bot.capsuleRadius);
@@ -139,7 +139,7 @@ export class BotBody implements BotBodyApi {
     const legR = totalH * 0.036;
     this.hipY = hipY;
 
-    const jersey = new THREE.MeshStandardMaterial({ color: JERSEY, roughness: 0.8 });
+    const jersey = new THREE.MeshStandardMaterial({ color: jerseyColor, roughness: 0.8 });
     const shorts = new THREE.MeshStandardMaterial({ color: SHORTS, roughness: 0.85 });
     const skin = new THREE.MeshStandardMaterial({ color: SKIN, roughness: 0.7 });
     const shoe = new THREE.MeshStandardMaterial({ color: SHOE, roughness: 0.9 });

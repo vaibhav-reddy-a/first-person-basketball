@@ -94,6 +94,7 @@ export const CONFIG = {
     airPenaltyWindow: 0.6, // window scale while airborne
     moveSpeedThreshold: 0.8,
     maxError: 1.5, // |e| clamp
+    contestWindowPenalty: 0.55, // window scale at a fully closed-out contest
   },
 
   scoring: {
@@ -204,6 +205,16 @@ export const CONFIG = {
     colliderFriction: 0.5,
     faceLerpRate: 10, // facing smoothing (fixed-step; affects launch origins)
     chaseBias: 0.5, // bot must be this much closer than the player to chase a loose ball
+  },
+
+  defender: {
+    speed: 5.6, // a touch under player sprint — beatable with a move
+    guardOffset: 1.5, // stands this far from the player, toward the rim
+    contestRadius: 2.2, // hand up + meter pressure inside this range
+    keepDistance: 0.9, // stop-short so the kinematic body can't shove
+    spawn: { x: 0, z: 3.5 },
+    jerseyColor: 0x2f9e8f, // teal — reads as the other team
+    minGuardZ: 0.8, // never positions behind the baseline area
   },
 
   catch: {

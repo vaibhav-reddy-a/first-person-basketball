@@ -2,10 +2,18 @@ import { CONFIG } from '../config';
 import { resetHudState } from '../engine/hudState';
 import type { GameMode, ModeWorld } from './types';
 
-/** The phase-1 shootaround: player, teammate bot, one ball, no rules. */
+/**
+ * The phase-1 shootaround: player, teammate bot, one ball, no rules — with an
+ * optional defender for closed-out shooting practice (M9).
+ */
 export class SandboxMode implements GameMode {
-  readonly id = 'sandbox';
-  readonly label = 'Sandbox Shootaround';
+  readonly id: string;
+  readonly label: string;
+
+  constructor(private readonly withDefender: boolean) {
+    this.id = withDefender ? 'sandbox-defense' : 'sandbox';
+    this.label = withDefender ? 'Practice vs Defender' : 'Sandbox Shootaround';
+  }
 
   setup(world: ModeWorld): void {
     resetHudState();
@@ -13,6 +21,8 @@ export class SandboxMode implements GameMode {
     world.ball.resetTo(CONFIG.ball.spawn);
     world.teammate.reset();
     world.teammate.setActive(true);
+    world.defender.setActive(this.withDefender);
+    if (this.withDefender) world.defender.reset();
   }
 
   fixedUpdate(_dt: number): void {}
