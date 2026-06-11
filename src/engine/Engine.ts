@@ -40,6 +40,8 @@ export class Engine {
     // The player controller takes over the camera in M2.
     this.camera.position.set(0, 1.9, 11);
     this.camera.lookAt(0, 2.6, CONFIG.hoop.rimCenterZ);
+    // In the scene graph so camera-attached children (first-person arms) render.
+    this.scene.add(this.camera);
 
     const hemi = new THREE.HemisphereLight(0xcfe5ff, 0x6e5b46, 0.7);
     const sun = new THREE.DirectionalLight(0xfff1dc, 2.2);
@@ -63,6 +65,7 @@ export class Engine {
     });
 
     this.input.attach(window);
+    this.input.attachPointer(canvas);
     this.loop = new FixedLoop(
       (dt) => this.fixedStep(dt),
       (dt, alpha) => this.renderFrame(dt, alpha),

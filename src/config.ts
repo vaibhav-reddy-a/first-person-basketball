@@ -78,6 +78,54 @@ export const CONFIG = {
     respawn: { x: 0, y: 1.6, z: 5.8 }, // free-throw line
   },
 
+  player: {
+    capsuleRadius: 0.3,
+    capsuleHalfHeight: 0.6, // cylinder half-length; total height = 2*(hh + r) = 1.8
+    eyeHeight: 1.68,
+    spawn: { x: 0, z: 9.5 },
+    walkSpeed: 4.2,
+    sprintSpeed: 6.6,
+    groundAccel: 38, // m/s² toward target velocity — "slightly weighty"
+    airAccel: 8,
+    jumpSpeed: 3.9, // ≈0.78m apex
+    mouseSensitivity: 0.0022, // rad per px
+    pitchClampDeg: 87,
+    groundProbeExtra: 0.12,
+    strideLength: 1.9, // meters per full bob cycle
+    landedEventMinSpeed: 3.0,
+  },
+
+  arms: {
+    shoulder: { x: 0.22, y: -0.2, z: -0.08 }, // camera space, x mirrored for left
+    upperArmLength: 0.3,
+    forearmLength: 0.28,
+    limbRadius: 0.042,
+    handSize: 0.085,
+    poseSpringOmega: 13, // rad/s; higher = snappier pose blending
+    bobAmpX: 0.012,
+    bobAmpY: 0.018,
+    lagTrail: 0.5, // how much of a look delta the arms initially lag behind
+    lagStiffness: 90,
+    lagDamping: 16,
+    lagYawMax: 0.12, // radians
+    lagPitchMax: 0.09,
+    breatheAmp: 0.004,
+    breatheHz: 0.35,
+    movingSpeedThreshold: 0.5,
+  },
+
+  ui: {
+    toastDurationSec: 1.2,
+  },
+
+  audio: {
+    masterVolume: 0.5,
+    bounceMinPitch: 70, // Hz at zero impact speed
+    bouncePitchPerSpeed: 14, // Hz per m/s of impact
+    bounceRefSpeed: 8, // impact speed mapping to full gain
+    footstepVolume: 0.25,
+  },
+
   debug: {
     tossRelease: { x: 0, y: 2.0, z: 5.8 }, // G-key solver toss origin (free-throw line)
   },
