@@ -36,15 +36,18 @@ export class Possession implements GameSystem {
     const cfg = CONFIG.possession;
     this.player.physicsPosition(this.playerPos);
 
-    if (!this.holding && this.ball.state === 'FREE') {
-      if (
+    if (!this.holding) {
+      if (this.ball.holder === 'player') {
+        // Adopt possession gained elsewhere (Catching) — flow into the dribble.
+        // setState is a no-op while the CATCHING clip plays; it exits to
+        // HOLDING on its own.
+        this.adopt();
+      } else if (
+        this.ball.state === 'FREE' &&
         this.ball.position().distanceTo(this.playerPos) <= cfg.pickupRadius &&
         this.ball.tryGrab('player')
       ) {
-        this.holding = true;
-        this.phase = 0; // phase 0 = ball at the hand
-        this.player.arms.setState('HOLDING');
-        HUD_STATE.possession = 'player';
+        this.adopt();
       }
     }
 
@@ -104,4 +107,11 @@ export class Possession implements GameSystem {
   }
 
   update(_dt: number, _alpha: number): void {}
+
+  private adopt(): void {
+    this.holding = true;
+    this.phase = 0; // phase 0 = ball at the hand
+    this.player.arms.setState('HOLDING');
+    HUD_STATE.possession = 'player';
+  }
 }

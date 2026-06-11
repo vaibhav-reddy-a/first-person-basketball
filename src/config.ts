@@ -155,6 +155,23 @@ export const CONFIG = {
     handSyncAmp: 0.12, // right-hand vertical travel following the dribble
   },
 
+  catch: {
+    radius: 0.6, // catch sphere radius ("~1.2m sphere")
+    ahead: 0.8, // sphere center this far in front of the camera
+    heightOffset: -0.35, // below eye level — chest height
+    readyRadius: 4.0, // approaching ball inside this -> READY_TO_CATCH pose
+    shakeAmp: 0.035, // camera shake on catch
+    shakeDurationSec: 0.18,
+    spawner: {
+      minDist: 6,
+      maxDist: 9,
+      coneDeg: 40, // spawn direction spread around player facing
+      height: 1.6,
+      lobAngleDeg: 52,
+      courtMargin: 1.0, // clamp spawn inside the court (avoid OOB sensors)
+    },
+  },
+
   ui: {
     toastDurationSec: 1.2,
   },

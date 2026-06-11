@@ -212,7 +212,7 @@ const CONTROL_ROWS: Array<[string, string, boolean]> = [
   ['LMB hold/release', 'Shoot', false],
   ['T', 'Trajectory preview', false],
   ['E', 'Pass', true],
-  ['B', 'Spawn practice ball', true],
+  ['B', 'Spawn practice ball', false],
   ['R', 'Reset ball', false],
   ['G', 'Debug free-throw', false],
   ['H', 'This help', false],

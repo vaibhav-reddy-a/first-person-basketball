@@ -4,6 +4,7 @@ import { Court } from './court/Court';
 import { Hoop } from './court/Hoop';
 import { Engine } from './engine/Engine';
 import { PlayerController } from './player/PlayerController';
+import { Catching } from './player/Catching';
 import { Possession } from './player/Possession';
 import { Shooting } from './player/Shooting';
 import { HUD } from './ui/HUD';
@@ -22,6 +23,7 @@ async function main(): Promise<void> {
   engine.register(ball);
   engine.register(shooting);
   engine.register(new Possession(player, ball, shooting));
+  engine.register(new Catching(player, ball));
   engine.register(new HUD());
   engine.register(new AudioEngine());
   await engine.start();

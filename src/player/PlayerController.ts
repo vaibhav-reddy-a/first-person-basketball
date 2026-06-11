@@ -124,6 +124,14 @@ export class PlayerController implements GameSystem {
       this.followTarget.position.z,
     );
 
+    if (this.shakeTimer > 0) {
+      this.shakeTimer -= dt;
+      const f = Math.max(0, this.shakeTimer / CONFIG.catch.shakeDurationSec);
+      const a = this.shakeStrength * f;
+      cam.position.x += (Math.random() * 2 - 1) * a;
+      cam.position.y += (Math.random() * 2 - 1) * a;
+    }
+
     let dribble: { height01: number; camPos: THREE.Vector3 } | undefined;
     if (this.dribble) {
       // Manual world->camera transform; the camera's matrixWorld may be a
@@ -147,6 +155,8 @@ export class PlayerController implements GameSystem {
   dribble: { height01: number; world: THREE.Vector3 } | null = null;
   private readonly dribbleCam = new THREE.Vector3();
   private readonly invQuat = new THREE.Quaternion();
+  private shakeTimer = 0;
+  private shakeStrength = 0;
 
   get yawAngle(): number {
     return this.yaw;
@@ -164,6 +174,12 @@ export class PlayerController implements GameSystem {
   physicsPosition(out: THREE.Vector3): THREE.Vector3 {
     const t = this.body.translation();
     return out.set(t.x, t.y, t.z);
+  }
+
+  /** Small decaying camera shake (catch impact, landings). */
+  addShake(strength: number): void {
+    this.shakeStrength = strength;
+    this.shakeTimer = CONFIG.catch.shakeDurationSec;
   }
 
   /** World-space eye position (gameplay queries: shooting, catching). */
