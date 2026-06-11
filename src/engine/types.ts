@@ -20,7 +20,15 @@ export interface Vec3Like {
 export type GameEvents = {
   'ball:bounce': { impactSpeed: number; surface: Surface };
   'ball:grabbed': { holder: ActorId };
-  'ball:released': { kind: 'shot' | 'pass'; by: ActorId; flightTime: number };
+  'ball:released': {
+    kind: 'shot' | 'pass';
+    by: ActorId;
+    flightTime: number;
+    /** Where the ball left the hands. */
+    releasePosition: Vec3Like;
+    /** Shooter's feet at release — scoring judges 2 vs 3 from here. */
+    shooterPosition?: Vec3Like;
+  };
   'ball:outOfBounds': { position: Vec3Like };
   'ball:respawned': { position: Vec3Like };
   'shot:graded': { grade: 'PERFECT' | 'GOOD' | 'EARLY' | 'LATE'; by: ActorId };

@@ -145,6 +145,10 @@ export class PlayerController implements GameSystem {
     return this.grounded;
   }
 
+  get horizontalSpeed(): number {
+    return this.speedH;
+  }
+
   /** Physics-step capsule center (use in fixedUpdate; camera is interpolated). */
   physicsPosition(out: THREE.Vector3): THREE.Vector3 {
     const t = this.body.translation();

@@ -62,12 +62,43 @@ export const CONFIG = {
   },
 
   shot: {
-    launchAngleDeg: 50,
+    launchAngleNearDeg: 55, // higher arc at the rim...
+    launchAngleFarDeg: 47, // ...flattening out at three-point range
     maxLaunchAngleDeg: 72,
     targetHeightEps: 0.02, // aim point above the rim plane
     depthBias: 0.03, // aim slightly past rim center, toward the back rim
     backspinRadPerSec: 12.6, // ~2 rev/s
     descentMargin: 0.1, // extra slack in the d·tanθ > 2h descending-entry check
+    // Meter error e (−1.5..1.5) → launch perturbation. Early = slow + flat =
+    // front rim; late = fast + high = long off the back iron.
+    speedErrorScale: 0.05, // velocity multiplier per unit e
+    angleErrorScaleDeg: 2.5, // launch angle delta per unit e
+    yawSigmaPerErrorDeg: 1.2, // lateral gaussian scatter per |e|
+    yawSigmaMoveDeg: 0.8, // baseline scatter added when moving
+    yawSigmaAirDeg: 1.4, // baseline scatter added when airborne
+    fallbackTossUp: 4.2, // point-blank under the rim: no ballistic solution exists
+    fallbackTossForward: 0.8,
+    pocket: { x: 0.12, y: -0.12, z: -0.4 }, // ball position while charging (camera space)
+    release: { x: 0.14, y: 0.2, z: -0.42 }, // ball position at release (camera space)
+    gatherTimeSec: 0.22, // dribble -> pocket blend at charge start
+  },
+
+  meter: {
+    perfectCenter: 0.82, // perfect release point, near the top
+    perfectHalfBase: 0.045,
+    goodHalfBase: 0.14,
+    chargeTimeNear: 1.15, // seconds 0->1 at point blank...
+    chargeTimeFar: 0.7, // ...faster at the arc
+    windowShrinkFar: 0.55, // window scale at three-point range
+    movePenaltyWindow: 0.75, // window scale while moving
+    airPenaltyWindow: 0.6, // window scale while airborne
+    moveSpeedThreshold: 0.8,
+    maxError: 1.5, // |e| clamp
+  },
+
+  scoring: {
+    topSensorMinDownSpeed: 0.5, // must cross the top sensor descending
+    scoreWindowSec: 1.0, // max top->bottom sensor delay
   },
 
   oob: {
@@ -138,6 +169,7 @@ export const CONFIG = {
 
   debug: {
     tossRelease: { x: 0, y: 2.0, z: 5.8 }, // G-key solver toss origin (free-throw line)
+    trajectoryPreviewDefault: true, // T toggles while charging
   },
 };
 

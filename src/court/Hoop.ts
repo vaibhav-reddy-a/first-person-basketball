@@ -1,7 +1,7 @@
 import * as RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import { CONFIG } from '../config';
-import type { EngineContext, GameSystem } from '../engine/types';
+import type { ActorId, EngineContext, GameSystem, Vec3Like } from '../engine/types';
 
 /**
  * Backboard + stanchion visuals and colliders, the rim (visual torus + a ring
@@ -13,7 +13,18 @@ import type { EngineContext, GameSystem } from '../engine/types';
  * uses the same two values, so what you see is exactly what the ball hits.
  */
 export class Hoop implements GameSystem {
+  private ctx!: EngineContext;
+  private tick = 0;
+
+  // Live shot being judged: armed on ball:released(kind=shot), resolved by
+  // sensor crossing (score) or floor/OOB (miss).
+  private pendingBy: ActorId | null = null;
+  private shooterPos: Vec3Like | null = null;
+  private rimOrBoardTouched = false;
+  private armedAtTick = -1;
+
   init(ctx: EngineContext): void {
+    this.ctx = ctx;
     const h = CONFIG.hoop;
     const rimCenter = new THREE.Vector3(0, h.rimHeight, h.rimCenterZ);
     const faceZ = h.rimCenterZ - h.boardFaceOffset; // backboard front face
@@ -80,6 +91,13 @@ export class Hoop implements GameSystem {
     // ---- Colliders (one fixed body, absolute offsets) ----
     const body = ctx.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
 
+    // Any rim/board contact since release kills the swish flag. These direct
+    // callbacks are ungated, unlike ball:bounce (min-speed + cooldown), so
+    // soft grazes count.
+    const touched = (other: number): void => {
+      if (ctx.physics.tagOf(other) === 'ball') this.rimOrBoardTouched = true;
+    };
+
     const boardDesc = RAPIER.ColliderDesc.cuboid(
       h.boardWidth / 2,
       h.boardHeight / 2,
@@ -89,7 +107,9 @@ export class Hoop implements GameSystem {
       .setRestitution(h.boardRestitution)
       .setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Min)
       .setFriction(h.boardFriction);
-    ctx.physics.tag(ctx.world.createCollider(boardDesc, body), 'backboard');
+    const boardCol = ctx.world.createCollider(boardDesc, body);
+    ctx.physics.tag(boardCol, 'backboard');
+    ctx.physics.onCollisionStart(boardCol, touched);
 
     const poleDesc = RAPIER.ColliderDesc.cylinder(1.9, 0.07)
       .setTranslation(0, 1.9, poleZ)
@@ -110,23 +130,99 @@ export class Hoop implements GameSystem {
         .setRestitution(h.rimRestitution)
         .setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Min)
         .setFriction(h.rimFriction);
-      ctx.physics.tag(ctx.world.createCollider(desc, body), 'rim');
+      const rimCol = ctx.world.createCollider(desc, body);
+      ctx.physics.tag(rimCol, 'rim');
+      ctx.physics.onCollisionStart(rimCol, touched);
     }
 
-    // Score sensors: crossing top then bottom while descending = made basket (M4).
+    // Score sensors: crossing top (descending) then bottom = made basket.
     const topDesc = RAPIER.ColliderDesc.cylinder(0.02, h.scoreSensorRadius)
       .setTranslation(rimCenter.x, rimCenter.y + h.scoreSensorTopOffset, rimCenter.z)
       .setSensor(true);
-    ctx.physics.tag(ctx.world.createCollider(topDesc, body), 'scoreTop');
+    const topCol = ctx.world.createCollider(topDesc, body);
+    ctx.physics.tag(topCol, 'scoreTop');
+    ctx.physics.onCollisionStart(topCol, (other) => this.onTopSensor(other));
     const bottomDesc = RAPIER.ColliderDesc.cylinder(0.02, h.scoreSensorRadius)
       .setTranslation(rimCenter.x, rimCenter.y - h.scoreSensorBottomOffset, rimCenter.z)
       .setSensor(true);
-    ctx.physics.tag(ctx.world.createCollider(bottomDesc, body), 'scoreBottom');
+    const bottomCol = ctx.world.createCollider(bottomDesc, body);
+    ctx.physics.tag(bottomCol, 'scoreBottom');
+    ctx.physics.onCollisionStart(bottomCol, (other) => this.onBottomSensor(other));
+
+    ctx.events.on('ball:released', (p) => {
+      if (p.kind === 'shot') {
+        this.pendingBy = p.by;
+        this.shooterPos = p.shooterPosition ?? p.releasePosition;
+        this.rimOrBoardTouched = false;
+        this.armedAtTick = -1;
+      } else {
+        this.pendingBy = null; // passes don't score in phase 1
+      }
+    });
+    ctx.events.on('ball:bounce', (p) => {
+      if (p.surface === 'floor') this.resolveMiss();
+    });
+    ctx.events.on('ball:outOfBounds', () => this.resolveMiss());
+    // Safety net: the floor-bounce event is gated (min speed + cooldown), so a
+    // pickup must also settle any still-pending shot as a miss.
+    ctx.events.on('ball:grabbed', () => this.resolveMiss());
   }
 
-  fixedUpdate(_dt: number): void {}
+  fixedUpdate(_dt: number): void {
+    this.tick += 1;
+  }
 
   update(_dt: number, _alpha: number): void {}
+
+  private onTopSensor(other: number): void {
+    if (this.pendingBy === null) return;
+    if (this.ctx.physics.tagOf(other) !== 'ball') return;
+    const body = this.ctx.world.getCollider(other)?.parent();
+    if (!body) return;
+    // Only a descending crossing arms the score; a ball bouncing up through
+    // from below must not.
+    if (body.linvel().y < -CONFIG.scoring.topSensorMinDownSpeed) {
+      this.armedAtTick = this.tick;
+    }
+  }
+
+  private onBottomSensor(other: number): void {
+    if (this.pendingBy === null || this.armedAtTick < 0) return;
+    if (this.ctx.physics.tagOf(other) !== 'ball') return;
+    const windowTicks = CONFIG.scoring.scoreWindowSec / CONFIG.physics.fixedDt;
+    if (this.tick - this.armedAtTick > windowTicks) return;
+    // A rim deflection can drop a ball into the bottom sensor's annulus from
+    // outside the rim; require it to still be descending.
+    const body = this.ctx.world.getCollider(other)?.parent();
+    if (!body || body.linvel().y >= 0) return;
+
+    this.ctx.events.emit('shot:scored', {
+      points: this.isThree(this.shooterPos) ? 3 : 2,
+      swish: !this.rimOrBoardTouched,
+      by: this.pendingBy,
+    });
+    this.pendingBy = null;
+    this.armedAtTick = -1;
+  }
+
+  /** Radial arc plus the straight corner-three segments near the baseline. */
+  private isThree(s: Vec3Like | null): boolean {
+    if (!s) return false;
+    const c = CONFIG.court;
+    const rimZ = CONFIG.hoop.rimCenterZ;
+    const cornerX = c.width / 2 - c.cornerThreeOffset;
+    const R = c.threePointRadius;
+    const zJoin = rimZ + Math.sqrt(Math.max(0, R * R - cornerX * cornerX));
+    if (s.z <= zJoin) return Math.abs(s.x) > cornerX;
+    return Math.hypot(s.x, s.z - rimZ) > R;
+  }
+
+  private resolveMiss(): void {
+    if (this.pendingBy === null) return;
+    this.ctx.events.emit('shot:missed', { by: this.pendingBy });
+    this.pendingBy = null;
+    this.armedAtTick = -1;
+  }
 }
 
 /** Diamond-lattice net from line segments. Visual only. */

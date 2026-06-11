@@ -3,9 +3,6 @@ import * as THREE from 'three';
 import { CONFIG } from '../config';
 import type { InterpolatedBody } from '../engine/physics';
 import type { ActorId, EngineContext, GameSystem, Surface, Vec3Like } from '../engine/types';
-import { solveShot } from './shotSolver';
-
-const DEG2RAD = Math.PI / 180;
 
 export type BallState = 'FREE' | 'HELD' | 'IN_FLIGHT';
 
@@ -17,7 +14,16 @@ export interface BallApi {
   velocity(): THREE.Vector3;
   tryGrab(holder: ActorId): boolean;
   setHeldTransform(pos: Vec3Like): void;
-  launch(vel: Vec3Like, spin: Vec3Like, kind: 'shot' | 'pass', by: ActorId, flightTime?: number): void;
+  launch(
+    vel: Vec3Like,
+    spin: Vec3Like,
+    kind: 'shot' | 'pass',
+    by: ActorId,
+    flightTime?: number,
+    shooterPosition?: Vec3Like,
+  ): void;
+  /** Teleport-reset to a position with zeroed velocities (debug/respawn). */
+  resetTo(pos: Vec3Like): void;
 }
 
 export class Ball implements GameSystem, BallApi {
@@ -87,9 +93,11 @@ export class Ball implements GameSystem, BallApi {
       if (this.respawnTimer < 0) this.respawnAt(CONFIG.oob.respawn);
     }
 
-    // M1 debug keys: R = reset drop, G = perfect solver toss from the FT line.
-    if (this.ctx.input.consumePress('KeyR')) this.respawnAt(CONFIG.ball.spawn);
-    if (this.ctx.input.consumePress('KeyG')) this.debugToss();
+    // Debug: R = reset drop, but never yank a held ball out of someone's
+    // hands mid-action. (G, the solver toss, lives in Shooting.)
+    if (this.ctx.input.consumePress('KeyR') && this.stateValue !== 'HELD') {
+      this.respawnAt(CONFIG.ball.spawn);
+    }
   }
 
   update(_dt: number, _alpha: number): void {}
@@ -128,6 +136,7 @@ export class Ball implements GameSystem, BallApi {
     kind: 'shot' | 'pass',
     by: ActorId,
     flightTime = 0,
+    shooterPosition?: Vec3Like,
   ): void {
     if (this.body.bodyType() !== RAPIER.RigidBodyType.Dynamic) {
       this.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
@@ -139,7 +148,19 @@ export class Ball implements GameSystem, BallApi {
     this.grabGraceTimer = CONFIG.ball.selfGrabGraceSec;
     this.body.setLinvel(vel, true);
     this.body.setAngvel(spin, true);
-    this.ctx.events.emit('ball:released', { kind, by, flightTime });
+    const t = this.body.translation();
+    this.ctx.events.emit('ball:released', {
+      kind,
+      by,
+      flightTime,
+      releasePosition: { x: t.x, y: t.y, z: t.z },
+      ...(shooterPosition ? { shooterPosition } : {}),
+    });
+  }
+
+  /** Teleport-reset to a position with zeroed velocities (debug/respawn). */
+  resetTo(pos: Vec3Like): void {
+    this.respawnAt(pos);
   }
 
   private onContact(otherHandle: number): void {
@@ -171,40 +192,6 @@ export class Ball implements GameSystem, BallApi {
     this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
     this.ib.teleport();
     this.ctx.events.emit('ball:respawned', { position: { ...pos } });
-  }
-
-  /** G key: a zero-error solver shot from the FT line — rim/CCD verification. */
-  private debugToss(): void {
-    if (this.stateValue === 'HELD') return;
-    const s = CONFIG.shot;
-    const release = CONFIG.debug.tossRelease;
-    const rim = { x: 0, y: CONFIG.hoop.rimHeight, z: CONFIG.hoop.rimCenterZ };
-
-    const dx = rim.x - release.x;
-    const dz = rim.z - release.z;
-    const d = Math.hypot(dx, dz) || 1;
-    const ux = dx / d;
-    const uz = dz / d;
-    const target = {
-      x: rim.x + ux * s.depthBias,
-      y: rim.y + s.targetHeightEps,
-      z: rim.z + uz * s.depthBias,
-    };
-
-    const sol = solveShot(release, target, s.launchAngleDeg * DEG2RAD, 9.81 * CONFIG.physics.gravityScale, {
-      maxAngleRad: s.maxLaunchAngleDeg * DEG2RAD,
-      descentMargin: s.descentMargin,
-    });
-    if (!sol.valid) return;
-
-    this.respawnAt(release);
-    // Backspin: rotation about û × ŷ so the top of the ball moves backward.
-    const spin = {
-      x: -uz * s.backspinRadPerSec,
-      y: 0,
-      z: ux * s.backspinRadPerSec,
-    };
-    this.launch(sol.velocity, spin, 'shot', 'player', sol.flightTime);
   }
 
   private buildMesh(): THREE.Group {
