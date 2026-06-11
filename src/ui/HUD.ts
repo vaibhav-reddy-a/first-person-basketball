@@ -90,8 +90,10 @@ export class HUD implements GameSystem {
           s.textContent = ' SWISH!';
           this.toastEl.appendChild(s);
         }
+      } else if (by === 'bot') {
+        this.showToast(`TEAMMATE +${points}`, 'hud-toast--score');
       } else {
-        this.showToast(`BOT SCORES +${points}`, 'hud-toast--bot');
+        this.showToast(`OPPONENT +${points}`, 'hud-toast--bot');
       }
     });
     ctx.events.on('ball:outOfBounds', () => {
@@ -267,7 +269,7 @@ const CONTROL_ROWS: Array<[string, string, boolean]> = [
   ['R', 'Reset ball', false],
   ['G', 'Debug free-throw', false],
   ['H', 'This help', false],
-  ['P', 'Debug panel', true],
+  ['P', 'Debug panel', false],
 ];
 
 function el(tag: 'div' | 'span', className: string): HTMLElement {

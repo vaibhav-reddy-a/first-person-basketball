@@ -14,6 +14,7 @@ import { Catching } from './player/Catching';
 import { Passing } from './player/Passing';
 import { Possession } from './player/Possession';
 import { Shooting } from './player/Shooting';
+import { DebugPanel } from './ui/DebugPanel';
 import { HUD } from './ui/HUD';
 
 async function main(): Promise<void> {
@@ -51,6 +52,7 @@ async function main(): Promise<void> {
     ]),
   );
   engine.register(new HUD());
+  engine.register(new DebugPanel());
   engine.register(new AudioEngine());
   await engine.start();
 

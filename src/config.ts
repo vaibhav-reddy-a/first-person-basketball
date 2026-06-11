@@ -266,7 +266,8 @@ export const CONFIG = {
     bounceMinPitch: 70, // Hz at zero impact speed
     bouncePitchPerSpeed: 14, // Hz per m/s of impact
     bounceRefSpeed: 8, // impact speed mapping to full gain
-    footstepVolume: 0.25,
+    footstepVolume: 0.2,
+    swishVolume: 0.9, // the make is the payoff — let it sing
   },
 
   debug: {

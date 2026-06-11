@@ -38,7 +38,14 @@ export class AudioEngine implements GameSystem {
     ctx.events.on('ball:bounce', (p) => this.onBounce(p.impactSpeed, p.surface));
     ctx.events.on('shot:scored', (p) => {
       const out = this.out();
-      if (out) playSwish(out.audioCtx, out.master, { swish: p.swish, noise: out.noise });
+      if (out) {
+        // Per-trigger gain so swishVolume is tunable live without touching
+        // the synth internals.
+        const g = out.audioCtx.createGain();
+        g.gain.value = CONFIG.audio.swishVolume;
+        g.connect(out.master);
+        playSwish(out.audioCtx, g, { swish: p.swish, noise: out.noise });
+      }
     });
     ctx.events.on('ball:grabbed', () => {
       const out = this.out();
@@ -93,7 +100,14 @@ export class AudioEngine implements GameSystem {
       this.master = this.audioCtx.createGain();
       this.master.gain.value = CONFIG.audio.masterVolume;
       this.lastMasterVolume = CONFIG.audio.masterVolume;
-      this.master.connect(this.audioCtx.destination);
+      // Gentle master compression: dribble + footsteps + rim hits stack up;
+      // this keeps simultaneous impacts from clipping harshly.
+      const comp = this.audioCtx.createDynamicsCompressor();
+      comp.threshold.value = -18;
+      comp.knee.value = 24;
+      comp.ratio.value = 4;
+      this.master.connect(comp);
+      comp.connect(this.audioCtx.destination);
       this.noise = createNoiseBuffer(this.audioCtx);
     }
     if (this.audioCtx.state === 'suspended') {
