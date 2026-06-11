@@ -13,6 +13,8 @@ export type PoseName =
   | 'IDLE'
   | 'MOVING'
   | 'HOLDING'
+  | 'CARRY'
+  | 'SHOT_SET'
   | 'READY_TO_CATCH'
   | 'CATCHING'
   | 'SHOOTING'
@@ -54,17 +56,23 @@ function pose(
   };
 }
 
+// Visibility constraint: with a 70° vertical FOV the bottom screen edge is
+// ~35° below center, i.e. hands need |y|/|z| ≲ 0.7 to stay in frame.
 const IDLE = pose(-0.26, -0.34, -0.5, 0.26, -0.34, -0.5);
 const MOVING = pose(-0.24, -0.3, -0.46, 0.24, -0.3, -0.46);
-// Possession stance: right hand low to the dribble side, left up as a guard.
-const HOLDING = pose(-0.22, -0.26, -0.4, 0.32, -0.46, -0.3);
+// Possession stance: right hand toward the dribble side, left up as a guard.
+// The dribble hand-sync layer dips the right hand past the bottom edge only
+// momentarily at the push.
+const HOLDING = pose(-0.22, -0.28, -0.44, 0.28, -0.3, -0.48);
+// Two-handed chest cradle while airborne with the ball.
+const CARRY = pose(-0.15, -0.3, -0.46, 0.15, -0.3, -0.46);
 const READY = pose(-0.19, -0.12, -0.5, 0.19, -0.12, -0.5);
 
-// Right-handed shot: dip, set at the forehead, extend up and forward.
-// Exact feel is tuned in M4; the structure (and release timing key) lives here.
-const SHOT_DIP = pose(-0.13, -0.36, -0.4, 0.13, -0.36, -0.4);
-const SHOT_SET = pose(-0.08, -0.08, -0.38, 0.14, -0.06, -0.36);
-const SHOT_RELEASE = pose(-0.16, 0.02, -0.45, 0.17, 0.2, -0.5);
+// Right-handed shot. Charging blends into SHOT_SET (the spring provides the
+// dip); on release the SHOOTING clip extends from set to full extension, with
+// the launch timed to the 'release' event key.
+const SHOT_SET = pose(-0.16, -0.14, -0.4, 0.08, -0.08, -0.38);
+const SHOT_RELEASE = pose(-0.2, -0.1, -0.42, 0.12, 0.22, -0.48);
 
 const PASS_WIND = pose(-0.13, -0.3, -0.36, 0.13, -0.3, -0.36);
 const PASS_EXTEND = pose(-0.15, -0.18, -0.6, 0.15, -0.18, -0.6);
@@ -73,6 +81,8 @@ export const POSES: Record<PoseName, Pose | PoseClip> = {
   IDLE,
   MOVING,
   HOLDING,
+  CARRY,
+  SHOT_SET,
   READY_TO_CATCH: READY,
   CATCHING: {
     duration: 0.16,
@@ -84,11 +94,10 @@ export const POSES: Record<PoseName, Pose | PoseClip> = {
     next: 'HOLDING',
   },
   SHOOTING: {
-    duration: 0.42,
+    duration: 0.2,
     keys: [
-      { t: 0, pose: SHOT_DIP },
-      { t: 0.55, pose: SHOT_SET },
-      { t: 0.95, pose: SHOT_RELEASE, event: 'release' },
+      { t: 0, pose: SHOT_SET },
+      { t: 0.85, pose: SHOT_RELEASE, event: 'release' },
       { t: 1, pose: SHOT_RELEASE },
     ],
     next: 'IDLE',
@@ -106,6 +115,20 @@ export const POSES: Record<PoseName, Pose | PoseClip> = {
 
 export function isClip(p: Pose | PoseClip): p is PoseClip {
   return 'keys' in p;
+}
+
+/**
+ * Absolute time (seconds) of an event key within a clip, or -1. Gameplay uses
+ * this to schedule fixed-step actions (ball launch) in sync with the visual
+ * clip without depending on render-thread callbacks.
+ */
+export function clipEventTime(name: PoseName, event: string): number {
+  const def = POSES[name];
+  if (!isClip(def)) return -1;
+  for (const k of def.keys) {
+    if (k.event === event) return k.t * def.duration;
+  }
+  return -1;
 }
 
 function smoothstep(t: number): number {

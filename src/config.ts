@@ -120,8 +120,8 @@ export const CONFIG = {
     dribbleTopY: 0.95, // ball center at the top of the dribble
     anchorRight: 0.38, // dribble spot relative to the player, in yaw space
     anchorForward: 0.45,
-    carryChestOffset: 0.35, // ball height above capsule center while airborne
-    handSyncAmp: 0.14, // right-hand vertical travel following the dribble
+    carry: { right: 0.12, forward: 0.42, up: 0.3 }, // airborne chest cradle
+    handSyncAmp: 0.12, // right-hand vertical travel following the dribble
   },
 
   ui: {

@@ -63,6 +63,7 @@ export class Possession implements GameSystem {
       this.playerPos.z - sinY * cfg.anchorRight - cosY * cfg.anchorForward;
 
     if (this.player.isGrounded) {
+      this.player.arms.setState('HOLDING');
       const prev = this.phase % 1;
       this.phase += dt / cfg.dribblePeriodSec;
       const p = this.phase % 1;
@@ -81,13 +82,15 @@ export class Possession implements GameSystem {
       this.ball.setHeldTransform({ x: ax, y, z: az });
       this.player.dribbleHeight01 = height01;
     } else {
-      // Airborne: pick the ball up into a chest carry.
+      // Airborne: tuck the ball into a two-handed chest cradle.
+      this.player.arms.setState('CARRY');
+      this.player.dribbleHeight01 = null;
+      const c = cfg.carry;
       this.ball.setHeldTransform({
-        x: ax,
-        y: this.playerPos.y + cfg.carryChestOffset,
-        z: az,
+        x: this.playerPos.x + cosY * c.right - sinY * c.forward,
+        y: this.playerPos.y + c.up,
+        z: this.playerPos.z - sinY * c.right - cosY * c.forward,
       });
-      this.player.dribbleHeight01 = 1;
       this.phase = 0;
     }
   }
