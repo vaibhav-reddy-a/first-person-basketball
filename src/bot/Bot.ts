@@ -6,7 +6,7 @@ import { solveShot } from '../ball/shotSolver';
 import type { Vec3 } from '../ball/shotSolver';
 import { CONFIG } from '../config';
 import { HUD_STATE } from '../engine/hudState';
-import type { EngineContext, GameSystem } from '../engine/types';
+import type { ActorId, EngineContext, GameSystem } from '../engine/types';
 import type { PlayerController } from '../player/PlayerController';
 import { BotBody } from './BotBody';
 
@@ -50,11 +50,34 @@ export class Bot implements GameSystem {
   private readonly holdStart = new THREE.Vector3();
   private grabGuard = 0; // brief pause after losing the ball
   private lastReleaseKind: 'shot' | 'pass' | null = null;
+  private active = true;
 
   constructor(
     private readonly player: PlayerController,
     private readonly ball: Ball,
+    readonly id: ActorId = 'bot',
   ) {}
+
+  /** Inactive bots hide and skip all gameplay (mode roster control). */
+  setActive(active: boolean): void {
+    this.active = active;
+    this.root.visible = active;
+  }
+
+  /** Mode (re)start: teleport home, clear FSM state. */
+  reset(): void {
+    const b = CONFIG.bot;
+    const centerY = b.capsuleHalfHeight + b.capsuleRadius;
+    this.body.setNextKinematicTranslation({ x: b.spawn.x, y: centerY, z: b.spawn.z });
+    this.prevPos.set(b.spawn.x, centerY, b.spawn.z);
+    this.spot.set(b.spawn.x, 0, b.spawn.z);
+    this.state = 'GET_OPEN';
+    this.playerHoldTime = 0;
+    this.grabGuard = 0;
+    this.lastReleaseKind = null;
+    this.speedH = 0;
+    this.visual.setPose('idle');
+  }
 
   // ---- PassTarget interface (player's E-pass aims here) ----
   chestPosition(out: THREE.Vector3): THREE.Vector3 {
@@ -102,6 +125,7 @@ export class Bot implements GameSystem {
   }
 
   fixedUpdate(dt: number): void {
+    if (!this.active) return;
     const b = CONFIG.bot;
     const t = this.body.translation();
     this.vel.set((t.x - this.prevPos.x) / dt, 0, (t.z - this.prevPos.z) / dt);
@@ -119,13 +143,13 @@ export class Bot implements GameSystem {
     // Assisted catch — passes only. Catching a live shot would both steal it
     // and make Hoop score it as a miss for the shooter.
     if (
-      this.ball.holder !== 'bot' &&
+      this.ball.holder !== this.id &&
       this.ball.state === 'IN_FLIGHT' &&
       this.lastReleaseKind === 'pass' &&
       this.grabGuard <= 0
     ) {
       this.chestPosition(this.tmpA);
-      if (this.ball.position().distanceTo(this.tmpA) <= b.catchRadius && this.ball.tryGrab('bot')) {
+      if (this.ball.position().distanceTo(this.tmpA) <= b.catchRadius && this.ball.tryGrab(this.id)) {
         this.enterDecide();
       }
     }
@@ -174,7 +198,7 @@ export class Bot implements GameSystem {
         this.visual.setPose('jog');
         if (this.ball.state === 'FREE') {
           const bp = this.ball.position();
-          if (Math.hypot(bp.x - t.x, bp.z - t.z) <= b.grabRadius && this.ball.tryGrab('bot')) {
+          if (Math.hypot(bp.x - t.x, bp.z - t.z) <= b.grabRadius && this.ball.tryGrab(this.id)) {
             this.enterDecide();
           }
         }
@@ -218,11 +242,11 @@ export class Bot implements GameSystem {
         this.state === 'DRIVE' ||
         this.state === 'WINDUP_SHOOT' ||
         this.state === 'WINDUP_PASS') &&
-      this.ball.holder !== 'bot'
+      this.ball.holder !== this.id
     ) {
       this.pickNewSpot();
       this.state = 'GET_OPEN';
-      if (HUD_STATE.possession === 'bot') HUD_STATE.possession = null;
+      if (HUD_STATE.possession === this.id) HUD_STATE.possession = null;
     }
   }
 
@@ -241,7 +265,7 @@ export class Bot implements GameSystem {
     this.decideTimer = CONFIG.bot.decideDelaySec;
     this.speedH = 0;
     this.visual.setPose('hold');
-    HUD_STATE.possession = 'bot';
+    HUD_STATE.possession = this.id;
     this.holdStart.copy(this.ball.position());
   }
 
@@ -293,7 +317,7 @@ export class Bot implements GameSystem {
           (b.missErrorMin + Math.random() * (b.missErrorMax - b.missErrorMin));
 
     const shot = computeShot(release, e);
-    this.ball.launch(shot.velocity, shot.spin, 'shot', 'bot', shot.flightTime, {
+    this.ball.launch(shot.velocity, shot.spin, 'shot', this.id, shot.flightTime, {
       x: t.x,
       y: this.feetY(t.y),
       z: t.z,
@@ -325,7 +349,7 @@ export class Bot implements GameSystem {
       vel,
       { x: -(dz / d) * p.backspinRadPerSec, y: 0, z: (dx / d) * p.backspinRadPerSec },
       'pass',
-      'bot',
+      this.id,
       sol.flightTime,
     );
     this.ctx.events.emit('pass:incoming', { target: 'player', eta: sol.flightTime });
@@ -398,7 +422,7 @@ export class Bot implements GameSystem {
   }
 
   private holdBallAtChest(t: RAPIER.Vector3, _k: number): void {
-    if (this.ball.holder !== 'bot') return;
+    if (this.ball.holder !== this.id) return;
     const b = CONFIG.bot;
     const fx = -Math.sin(this.facing);
     const fz = -Math.cos(this.facing);
@@ -411,7 +435,7 @@ export class Bot implements GameSystem {
 
   /** During shot windup the ball rises from chest to the release point. */
   private liftBallForShot(t: RAPIER.Vector3, k: number): void {
-    if (this.ball.holder !== 'bot') return;
+    if (this.ball.holder !== this.id) return;
     const b = CONFIG.bot;
     const fx = -Math.sin(this.facing);
     const fz = -Math.cos(this.facing);

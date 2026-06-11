@@ -1,6 +1,7 @@
 import * as RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import { CONFIG } from '../config';
+import type { InterpolatedBody } from '../engine/physics';
 import type { EngineContext, GameSystem } from '../engine/types';
 import { Arms } from './Arms';
 
@@ -18,6 +19,7 @@ export class PlayerController implements GameSystem {
   private ctx!: EngineContext;
   private body!: RAPIER.RigidBody;
   private collider!: RAPIER.Collider;
+  private ib!: InterpolatedBody;
   /** Interpolation target — never added to the scene, only read for camera placement. */
   private readonly followTarget = new THREE.Object3D();
 
@@ -49,8 +51,22 @@ export class PlayerController implements GameSystem {
     this.collider = ctx.world.createCollider(colliderDesc, this.body);
     ctx.physics.tag(this.collider, 'body');
 
-    ctx.physics.register(this.body, this.followTarget);
+    this.ib = ctx.physics.register(this.body, this.followTarget);
     this.arms.init(ctx);
+  }
+
+  /** Mode (re)start: teleport to spawn, zero motion, face the hoop. */
+  reset(): void {
+    const p = CONFIG.player;
+    this.body.setTranslation(
+      { x: p.spawn.x, y: p.capsuleHalfHeight + p.capsuleRadius + 0.02, z: p.spawn.z },
+      true,
+    );
+    this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    this.ib.teleport();
+    this.yaw = 0;
+    this.pitch = 0;
+    this.dribble = null;
   }
 
   fixedUpdate(dt: number): void {

@@ -31,3 +31,14 @@ export const HUD_STATE: HudState = {
   stats: { makes: 0, attempts: 0, streak: 0 },
   possession: null,
 };
+
+/** Fresh-session reset (mode start). */
+export function resetHudState(): void {
+  HUD_STATE.meter.visible = false;
+  HUD_STATE.meter.value = 0;
+  HUD_STATE.score = 0;
+  HUD_STATE.stats.makes = 0;
+  HUD_STATE.stats.attempts = 0;
+  HUD_STATE.stats.streak = 0;
+  HUD_STATE.possession = null;
+}

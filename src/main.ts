@@ -4,6 +4,8 @@ import { Bot } from './bot/Bot';
 import { Court } from './court/Court';
 import { Hoop } from './court/Hoop';
 import { Engine } from './engine/Engine';
+import { ModeManager } from './modes/ModeManager';
+import { SandboxMode } from './modes/SandboxMode';
 import { PlayerController } from './player/PlayerController';
 import { Catching } from './player/Catching';
 import { Passing } from './player/Passing';
@@ -31,6 +33,9 @@ async function main(): Promise<void> {
   engine.register(new Possession(player, ball, shooting, passing));
   engine.register(new Catching(player, ball));
   engine.register(bot);
+  engine.register(
+    new ModeManager(engine, { player, ball, teammate: bot }, [new SandboxMode()]),
+  );
   engine.register(new HUD());
   engine.register(new AudioEngine());
   await engine.start();

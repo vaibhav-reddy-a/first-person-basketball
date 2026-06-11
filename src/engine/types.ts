@@ -4,7 +4,13 @@ import type { EventBus } from './events';
 import type { InputState } from './input';
 import type { PhysicsWorld } from './physics';
 
-export type ActorId = 'player' | 'bot';
+/**
+ * 'player' is reserved for the human. Bots use stable string ids ('bot' is
+ * the original teammate; defenders/teammates added in phase 2 get their own).
+ * The `(string & {})` arm keeps literal autocomplete while allowing new ids
+ * without touching this contract.
+ */
+export type ActorId = 'player' | 'bot' | (string & {});
 export type Surface = 'floor' | 'rim' | 'backboard' | 'body';
 
 export interface Vec3Like {

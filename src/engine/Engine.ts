@@ -94,9 +94,14 @@ export class Engine {
     this.loop.start();
   }
 
+  /** While true, gameplay and physics freeze; rendering and DOM continue. */
+  paused = false;
+
   private fixedStep(dt: number): void {
-    for (const s of this.systems) s.fixedUpdate(dt);
-    this.physics.step();
+    if (!this.paused) {
+      for (const s of this.systems) s.fixedUpdate(dt);
+      this.physics.step();
+    }
     this.input.postFixedStep();
   }
 
