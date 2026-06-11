@@ -35,6 +35,7 @@ export type GameEvents = {
     /** Shooter's feet at release — scoring judges 2 vs 3 from here. */
     shooterPosition?: Vec3Like;
   };
+  'ball:stolen': { from: ActorId; by: ActorId };
   'ball:outOfBounds': { position: Vec3Like };
   'ball:respawned': { position: Vec3Like };
   'shot:graded': { grade: 'PERFECT' | 'GOOD' | 'EARLY' | 'LATE'; by: ActorId };

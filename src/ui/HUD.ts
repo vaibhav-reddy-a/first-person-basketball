@@ -97,6 +97,11 @@ export class HUD implements GameSystem {
     ctx.events.on('ball:outOfBounds', () => {
       this.showToast('OUT OF BOUNDS', 'hud-toast--oob');
     });
+    ctx.events.on('ball:stolen', ({ from, by }) => {
+      if (by === 'player') this.showToast('STOLEN!', 'hud-toast--perfect');
+      else if (from === 'player') this.showToast('STRIPPED!', 'hud-toast--late');
+      else this.showToast('STEAL', 'hud-toast--bot');
+    });
   }
 
   fixedUpdate(_dt: number): void {

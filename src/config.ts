@@ -218,6 +218,17 @@ export const CONFIG = {
     stallSec: 0.8, // blocked on offense this long -> pick a new attack spot
   },
 
+  steal: {
+    reach: 0.95, // 3D hand reach from the stealer to the ball
+    defenderIntervalSec: 0.7, // defender poke attempt cadence while in reach
+    defenderChance: 0.35,
+    defenderMaxBallY: 1.2, // defender can only poke a low/dribbled ball
+    playerDwellSec: 0.45, // player: stay on the ball this long to knock it loose
+    playerFacingCos: 0.5, // ball must be within ~60° of view center
+    pokeSpeed: 2.2, // knocked-loose ball pops toward the poker...
+    pokeUp: 1.2, // ...with a little hop
+  },
+
   match: {
     targetScore: 11,
     makeItTake: true, // scorer keeps possession; false = alternate

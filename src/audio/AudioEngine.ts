@@ -44,6 +44,10 @@ export class AudioEngine implements GameSystem {
       const out = this.out();
       if (out) playCatch(out.audioCtx, out.master, { noise: out.noise });
     });
+    ctx.events.on('ball:stolen', () => {
+      const out = this.out();
+      if (out) playCatch(out.audioCtx, out.master, { noise: out.noise });
+    });
     ctx.events.on('player:footstep', (p) => {
       const out = this.out();
       if (out) {

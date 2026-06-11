@@ -37,6 +37,8 @@ export class Defender implements GameSystem {
   private readonly attackSpot = new THREE.Vector3();
   private blockTimer = 0;
   private windupTimer = 0;
+  private pokeTimer = 0;
+  private pokeFlash = 0;
   private readonly tmpPlayer = new THREE.Vector3();
   private readonly tmpMate = new THREE.Vector3();
 
@@ -168,7 +170,38 @@ export class Defender implements GameSystem {
     const target = contesting ? 1 - ballDist / d.contestRadius : 0;
     this.contest += (target - this.contest) * Math.min(1, dt * 8);
 
-    this.visual.setPose(contesting ? 'call' : this.speedH > 0.3 ? 'jog' : 'idle');
+    // Active hands: jab at a low/dribbled ball in reach. The gather on a
+    // shot lifts the ball above defenderMaxBallY, so a shot in motion can't
+    // be stripped — only careless dribbling near the defender.
+    const s = CONFIG.steal;
+    if (this.pokeFlash > 0) this.pokeFlash -= dt;
+    const chestY = this.feetY(t.y) + CONFIG.bot.chestHeight;
+    const reach3d = Math.hypot(bp.x - t.x, bp.y - chestY, bp.z - t.z);
+    if (this.ball.holder !== null && bp.y <= s.defenderMaxBallY && reach3d <= s.reach) {
+      this.pokeTimer += dt;
+      if (this.pokeTimer >= s.defenderIntervalSec) {
+        this.pokeTimer = 0;
+        this.pokeFlash = 0.25; // visible jab even when the poke misses
+        if (Math.random() < s.defenderChance) {
+          let dx = t.x - bp.x;
+          let dz = t.z - bp.z;
+          const dd = Math.hypot(dx, dz) || 1;
+          dx /= dd;
+          dz /= dd;
+          this.ball.knockLoose(this.id, {
+            x: dx * s.pokeSpeed,
+            y: s.pokeUp,
+            z: dz * s.pokeSpeed,
+          });
+        }
+      }
+    } else {
+      this.pokeTimer = 0;
+    }
+
+    this.visual.setPose(
+      contesting ? (this.pokeFlash > 0 ? 'catch' : 'call') : this.speedH > 0.3 ? 'jog' : 'idle',
+    );
   }
 
   // ---- offense (match modes set role='offense' when it has possession) ----

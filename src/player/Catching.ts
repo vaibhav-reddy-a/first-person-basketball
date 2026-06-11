@@ -21,6 +21,8 @@ export class Catching implements GameSystem {
   private readonly fwd = new THREE.Vector3();
   private readonly toCenter = new THREE.Vector3();
 
+  private stealDwell = 0;
+
   constructor(
     private readonly player: PlayerController,
     private readonly ball: Ball,
@@ -30,16 +32,23 @@ export class Catching implements GameSystem {
     this.ctx = ctx;
   }
 
-  fixedUpdate(_dt: number): void {
+  fixedUpdate(dt: number): void {
     if (this.ctx.input.consumePress('KeyB')) this.spawnLob();
 
     const cfg = CONFIG.catch;
     const arms = this.player.arms;
 
     if (this.ball.state !== 'IN_FLIGHT') {
+      // A bot is carrying the ball: stay on it to knock it loose.
+      if (this.ball.state === 'HELD' && this.ball.holder !== 'player') {
+        this.tickSteal(dt);
+        return;
+      }
+      this.stealDwell = 0;
       if (arms.poseName === 'READY_TO_CATCH') arms.setState('IDLE');
       return;
     }
+    this.stealDwell = 0;
 
     const cam = this.ctx.camera;
     cam.getWorldDirection(this.fwd);
@@ -68,6 +77,46 @@ export class Catching implements GameSystem {
   }
 
   update(_dt: number, _alpha: number): void {}
+
+  /**
+   * Face the carried ball within arm's reach and hold there briefly to poke
+   * it free. 3D reach means a rising shot windup can be jumped at and
+   * deflected, but a ball lifted overhead drifts out of range on its own.
+   */
+  private tickSteal(dt: number): void {
+    const s = CONFIG.steal;
+    const arms = this.player.arms;
+    const cam = this.ctx.camera;
+    const ballPos = this.ball.position();
+
+    this.toCenter.subVectors(ballPos, cam.position);
+    const dist = this.toCenter.length();
+    cam.getWorldDirection(this.fwd);
+    const facingDot = dist > 1e-4 ? this.toCenter.multiplyScalar(1 / dist).dot(this.fwd) : 0;
+
+    if (dist <= s.reach && facingDot >= s.playerFacingCos) {
+      if (arms.poseName === 'IDLE' || arms.poseName === 'MOVING') {
+        arms.setState('READY_TO_CATCH');
+      }
+      this.stealDwell += dt;
+      if (this.stealDwell >= s.playerDwellSec) {
+        this.stealDwell = 0;
+        let dx = cam.position.x - ballPos.x;
+        let dz = cam.position.z - ballPos.z;
+        const d = Math.hypot(dx, dz) || 1;
+        dx /= d;
+        dz /= d;
+        this.ball.knockLoose('player', {
+          x: dx * s.pokeSpeed,
+          y: s.pokeUp,
+          z: dz * s.pokeSpeed,
+        });
+      }
+    } else {
+      this.stealDwell = Math.max(0, this.stealDwell - dt * 2);
+      if (arms.poseName === 'READY_TO_CATCH') arms.setState('IDLE');
+    }
+  }
 
   /** B key: teleport the ball out in front and lob it at the chest. */
   private spawnLob(): void {

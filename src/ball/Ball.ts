@@ -24,6 +24,8 @@ export interface BallApi {
   ): void;
   /** Teleport-reset to a position with zeroed velocities (debug/respawn). */
   resetTo(pos: Vec3Like): void;
+  /** Poke a held ball loose (steal attempt). False if not held / self-poke. */
+  knockLoose(by: ActorId, vel: Vec3Like): boolean;
 }
 
 export class Ball implements GameSystem, BallApi {
@@ -161,6 +163,24 @@ export class Ball implements GameSystem, BallApi {
   /** Teleport-reset to a position with zeroed velocities (debug/respawn). */
   resetTo(pos: Vec3Like): void {
     this.respawnAt(pos);
+  }
+
+  knockLoose(by: ActorId, vel: Vec3Like): boolean {
+    if (this.stateValue !== 'HELD' || this.holderValue === null || this.holderValue === by) {
+      return false;
+    }
+    const from = this.holderValue;
+    this.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
+    this.collider.setSensor(false);
+    this.stateValue = 'FREE';
+    this.holderValue = null;
+    // The victim is closest — grace keeps them from instantly re-grabbing.
+    this.lastLauncher = from;
+    this.grabGraceTimer = CONFIG.ball.selfGrabGraceSec;
+    this.body.setLinvel(vel, true);
+    this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    this.ctx.events.emit('ball:stolen', { from, by });
+    return true;
   }
 
   private onContact(otherHandle: number): void {
