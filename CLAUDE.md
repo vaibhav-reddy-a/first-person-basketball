@@ -1,0 +1,64 @@
+# First-Person Basketball
+
+A first-person half-court basketball shootaround that runs in the browser. Low-poly, primitive-geometry art, flat colors, no external assets of any kind (models or audio). Target: 60fps in Chrome on an M-series Mac.
+
+## Stack
+
+- **Three.js** — rendering
+- **@dimforge/rapier3d-compat** — physics (WASM, async init)
+- **Vite** — dev server / bundler
+- **TypeScript** — strict mode, no framework
+- **lil-gui** — debug panel only
+
+## Commands
+
+```sh
+npm run dev        # Vite dev server
+npm run build      # production build
+npx tsc --noEmit   # type-check (run after every milestone)
+```
+
+## Project structure
+
+```
+src/
+  main.ts            # bootstrap: async engine init, system registration
+  config.ts          # ALL gameplay tuning constants — the only place they live
+  engine/            # renderer, physics world, fixed-timestep loop, event bus, input
+  player/            # FPS controller, procedural arms, shooting, catching
+  ball/              # ball rigidbody + state machine, pure ballistic shot solver
+  bot/               # friendly bot: body, FSM, shooting/catching via shared systems
+  court/             # floor, painted lines, hoop (backboard, rim colliders, net visual, sensors)
+  ui/                # DOM-overlay HUD: shot meter, toasts, score, stats, controls, debug panel
+  audio/             # WebAudio-synthesized sounds, driven entirely by events
+```
+
+## Hard rules
+
+1. **All gameplay tuning constants live in `src/config.ts` only.** If a magic number appears anywhere else, stop and move it. The debug panel (lil-gui) binds directly to the config object, so values must be read at point of use, never cached at module load.
+2. **Physics runs on a fixed 60Hz timestep** with an accumulator (clamped to avoid spiral-of-death). Rendering interpolates dynamic-body transforms between the previous and current physics state using the accumulator alpha. No ball/physics math may depend on frame rate.
+3. The ball is **always a real physics projectile**. The shot meter perturbs launch velocity — it never teleports the ball or fakes outcomes.
+4. No copyrighted assets. Everything is generated geometry and synthesized audio.
+5. Module boundaries are contracts: modules communicate via the typed event bus and the interfaces in the approved architecture plan. Subagents own exactly one directory and may not edit files outside it.
+
+## Milestones
+
+- [ ] **M1 — Skeleton:** Vite + TS project, render loop, fixed-timestep physics, half court with lines, hoop (backboard + rim colliders + visual net), a bouncing ball retaining ~75% bounce height.
+- [ ] **M2 — Player:** pointer-lock mouse look, WASD + Shift sprint + Space jump, capsule rigidbody with weighty acceleration; procedural arms with sway, bob, rotational lag.
+- [ ] **M3 — Possession:** auto-pickup near loose ball, held pose, auto-dribble (hand syncs with kinematic bounce).
+- [ ] **M4 — Shooting** (built in main session only, no deadline — tuned until it feels right): hold-LMB shot meter, timing → accuracy via the analytic solver, distance/movement-scaled meter, HUD toasts, swish detection, 2/3-point scoring, trajectory preview (T).
+- [ ] **M5 — Catching:** catch volume in front of camera, ready/catch poses, screen shake, debug ball spawner (B).
+- [ ] **M6 — Bot + passing:** E to pass (chest/lob by distance, lead if moving), bot FSM (IDLE → GET_OPEN → CALL_FOR_BALL → CATCH → DECIDE → SHOOT/PASS_BACK), bot uses same solver + catch logic, rebound chasing.
+- [ ] **M7 — Polish:** synthesized sounds (bounce pitch ∝ impact speed, rim clank, board thud, swish, catch, footsteps), session stats, controls overlay (H), debug panel (P).
+
+After each milestone: `npx tsc --noEmit`, commit with a descriptive message, tick the checkbox above, and tell the user what to test in the browser.
+
+## Process notes
+
+- Milestone 4 (shooting) and physics tuning are **never** parallelized to subagents.
+- Parallel subagents are used only for independent modules with frozen interfaces (court polish, ui/, audio/, bot visual body), each confined to its own directory.
+- A review subagent runs after M4 and M6 checking for: physics outside the fixed timestep, hardcoded tuning constants, frame-rate-dependent math, module-boundary violations.
+
+## Status
+
+Architecture plan delivered; awaiting user approval before any implementation.

@@ -1,0 +1,86 @@
+// All gameplay tuning constants live here and ONLY here.
+// The debug panel (lil-gui) binds directly to this object — read values at
+// point of use, never cache them at module load.
+
+export const CONFIG = {
+  physics: {
+    gravityScale: 1.0, // multiplies 9.81; raise if arcs feel floaty (solver consumes the same g)
+    fixedDt: 1 / 60,
+    maxSubSteps: 5, // spiral-of-death guard
+    maxFrameTime: 0.25, // clamp on per-frame wall time (s)
+  },
+
+  court: {
+    width: 15.24, // x extent, sideline to sideline
+    length: 14.33, // z extent, baseline (z=0) to half-court line
+    apron: 2.0, // walkable margin beyond the lines
+    floorFriction: 0.8,
+    floorRestitution: 0.866, // combines with ball via Average; bounce height ratio ≈ e²
+    lineWidth: 0.05,
+    keyWidth: 4.9,
+    keyLength: 5.8, // baseline to free-throw line (z of the FT line)
+    ftCircleRadius: 1.8,
+    threePointRadius: 6.75,
+    cornerThreeOffset: 0.9, // corner-3 line distance in from the sideline
+    centerCircleRadius: 1.8,
+  },
+
+  hoop: {
+    rimHeight: 3.05,
+    rimInnerRadius: 0.2286, // radius of the opening
+    rimTubeRadius: 0.021,
+    rimColliderCount: 24, // spheres approximating the torus; centers at rimInnerRadius + rimTubeRadius
+    rimRestitution: 0.55,
+    rimFriction: 0.6,
+    rimCenterZ: 1.575, // rim center distance from the baseline
+    boardFaceOffset: 0.375, // rim center to backboard face
+    boardWidth: 1.83,
+    boardHeight: 1.07,
+    boardThickness: 0.04,
+    boardBottomY: 2.9,
+    boardRestitution: 0.7,
+    boardFriction: 0.5,
+    netDepth: 0.45,
+    netBottomRadius: 0.13,
+    netStrands: 12,
+    scoreSensorRadius: 0.17,
+    scoreSensorTopOffset: 0.06, // above the rim plane
+    scoreSensorBottomOffset: 0.18, // below the rim plane
+  },
+
+  ball: {
+    radius: 0.1213,
+    mass: 0.62,
+    restitution: 0.866,
+    friction: 0.6,
+    linearDamping: 0, // MUST stay 0: the shot solver assumes pure ballistics
+    angularDamping: 0.4,
+    spawn: { x: 0.4, y: 4.0, z: 5.8 }, // M1 drop point above the free-throw line
+    bounceEventMinSpeed: 0.6, // suppress micro-bounce event spam
+    bounceEventCooldownTicks: 4,
+    selfGrabGraceSec: 0.4, // shooter can't instantly re-grab after release
+  },
+
+  shot: {
+    launchAngleDeg: 50,
+    maxLaunchAngleDeg: 72,
+    targetHeightEps: 0.02, // aim point above the rim plane
+    depthBias: 0.03, // aim slightly past rim center, toward the back rim
+    backspinRadPerSec: 12.6, // ~2 rev/s
+    descentMargin: 0.1, // extra slack in the d·tanθ > 2h descending-entry check
+  },
+
+  oob: {
+    respawnDelaySec: 1.0,
+    sensorMargin: 1.0, // sensor distance beyond the apron
+    sensorThickness: 4.0,
+    sensorHeight: 30.0,
+    respawn: { x: 0, y: 1.6, z: 5.8 }, // free-throw line
+  },
+
+  debug: {
+    tossRelease: { x: 0, y: 2.0, z: 5.8 }, // G-key solver toss origin (free-throw line)
+  },
+};
+
+export type GameConfig = typeof CONFIG;
