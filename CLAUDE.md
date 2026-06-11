@@ -49,7 +49,14 @@ src/
 - [x] **M4 — Shooting** (built in main session, review-subagent pass applied before commit): hold-LMB shot meter, timing → accuracy via the analytic solver, distance/movement-scaled meter, HUD toasts, swish detection, 2/3-point scoring incl. corner threes, trajectory preview (T). **Feel-tuning iteration with the user is ongoing — this stays open for tuning until the user signs off on feel.**
 - [x] **M5 — Catching:** catch volume in front of camera, ready/catch poses, screen shake, debug ball spawner (B).
 - [x] **M6 — Bot + passing:** E to pass (chest/lob by distance, lead if moving), bot FSM (GET_OPEN → CALL_FOR_BALL → CATCH → DECIDE → SHOOT/PASS_BACK + CHASE), bot uses same solver (shared `ball/shotMath.ts`) + assisted catch, rebound chasing with landing prediction. Review-subagent pass applied before commit.
-- [ ] **M7 — Polish:** synthesized sounds (bounce pitch ∝ impact speed, rim clank, board thud, swish, catch, footsteps), session stats, controls overlay (H), debug panel (P).
+- [ ] **M7 — Polish** (deliberately moved to the end of Phase 2 by the user): audio feel pass, debug panel (P). Synthesized sounds, session stats, and the controls overlay (H) already exist from M2.
+
+## Phase 2 milestones (user-requested expansion, 2026-06-11)
+
+- [x] **M8 — Mode framework:** main/pause menu (Esc), engine pause with WAIT_LOCK resume, GameMode contract + SandboxMode, ActorId widening, Bot id/setActive/reset, PlayerController.reset.
+- [ ] **M9 — Defenders:** defensive AI (mark, cut off drives, contest shots, chase loose balls), shot-contest pressure shrinking the meter windows.
+- [ ] **M10 — 1v1 match mode:** player vs one defender, first-to-N scoring, check-ball, win/restart. (User chose 1v1-first over 2v2.)
+- [ ] **M11 — 2v2:** player + teammate vs two defenders, reusing M9/M10 pieces.
 
 After each milestone: `npx tsc --noEmit`, commit with a descriptive message, tick the checkbox above, and tell the user what to test in the browser.
 
