@@ -9,7 +9,7 @@ import type { PlayerController } from '../player/PlayerController';
 import type { Bot } from './Bot';
 import { BotBody } from './BotBody';
 
-export type DefenderRole = 'defense' | 'offense';
+export type DefenderRole = 'defense' | 'offense' | 'support';
 type OffensePhase = 'FETCH' | 'ATTACK' | 'WINDUP';
 
 /**
@@ -47,7 +47,15 @@ export class Defender implements GameSystem {
     private readonly teammate: Bot,
     private readonly ball: Ball,
     readonly id: ActorId = 'def1',
+    /** Who this defender marks when off-ball (2v2 assigns one per attacker). */
+    private readonly markId: ActorId = 'player',
   ) {}
+
+  private markPosition(out: THREE.Vector3): THREE.Vector3 {
+    return this.markId === 'player'
+      ? this.player.physicsPosition(out)
+      : this.teammate.chestPosition(out);
+  }
 
   /** 0 = uncontested, 1 = fully closed out. Shooting multiplies its windows. */
   contestLevel(): number {
@@ -73,6 +81,8 @@ export class Defender implements GameSystem {
     } else {
       this.offPhase = 'FETCH';
     }
+    // Support (2v2, our other defender carries): space to a far spot.
+    if (role === 'support') this.pickAttackSpot();
   }
 
   /** Match modes only: fight for loose balls while on defense (rebounds).
@@ -120,7 +130,8 @@ export class Defender implements GameSystem {
     const t = this.body.translation();
 
     if (this.role === 'defense') this.defenseTick(t, dt);
-    else this.offenseTick(t, dt);
+    else if (this.role === 'offense') this.offenseTick(t, dt);
+    else this.supportTick(t, dt);
 
     // Facing integrates on the fixed step (it feeds held-ball placement).
     let dFace = this.facingTarget - this.facing;
@@ -146,17 +157,34 @@ export class Defender implements GameSystem {
       return;
     }
 
-    // The threat is the ball, wherever it is — in the player's hands, the
-    // teammate's, mid-flight, or loose. Guard spot: on the ball→rim line,
-    // guardOffset behind the ball.
+    // Positioning by situation:
+    // - my mark has the ball -> PRESS: close to the ball itself (the body
+    //   bubble stops us); this is what puts the ball inside poke reach
+    // - someone else has it -> sag between my mark and the rim
+    // - in flight / loose -> hold the ball->rim line
     const rimZ = CONFIG.hoop.rimCenterZ;
-    let gx = -bp.x;
-    let gz = rimZ - bp.z;
-    const gd = Math.hypot(gx, gz) || 1;
-    gx /= gd;
-    gz /= gd;
-    const targetX = clamp(bp.x + gx * d.guardOffset, -CONFIG.court.width / 2 + 0.5, CONFIG.court.width / 2 - 0.5);
-    const targetZ = clamp(bp.z + gz * d.guardOffset, d.minGuardZ, CONFIG.court.length - 0.5);
+    const holder = this.ball.holder;
+    let ax: number;
+    let az: number;
+    if (holder !== null && holder === this.markId) {
+      ax = bp.x;
+      az = bp.z;
+    } else if (holder !== null && holder !== this.id) {
+      const mp = this.markPosition(this.tmpMate);
+      let gx = -mp.x;
+      let gz = rimZ - mp.z;
+      const gd = Math.hypot(gx, gz) || 1;
+      ax = mp.x + (gx / gd) * d.guardOffset;
+      az = mp.z + (gz / gd) * d.guardOffset;
+    } else {
+      let gx = -bp.x;
+      let gz = rimZ - bp.z;
+      const gd = Math.hypot(gx, gz) || 1;
+      ax = bp.x + (gx / gd) * d.guardOffset;
+      az = bp.z + (gz / gd) * d.guardOffset;
+    }
+    const targetX = clamp(ax, -CONFIG.court.width / 2 + 0.5, CONFIG.court.width / 2 - 0.5);
+    const targetZ = clamp(az, d.minGuardZ, CONFIG.court.length - 0.5);
 
     this.stepToward(t, targetX, targetZ, dt, 0.15);
 
@@ -170,14 +198,15 @@ export class Defender implements GameSystem {
     const target = contesting ? 1 - ballDist / d.contestRadius : 0;
     this.contest += (target - this.contest) * Math.min(1, dt * 8);
 
-    // Active hands: jab at a low/dribbled ball in reach. The gather on a
-    // shot lifts the ball above defenderMaxBallY, so a shot in motion can't
-    // be stripped — only careless dribbling near the defender.
+    // Active hands: jab at a low/dribbled ball in reach. Horizontal reach
+    // with the low-ball gate — hands reach down fine; what matters is being
+    // on the ball, which the press above now achieves. The gather on a shot
+    // lifts the ball above defenderMaxBallY, so a shot in motion can't be
+    // stripped — only careless dribbling near the defender.
     const s = CONFIG.steal;
     if (this.pokeFlash > 0) this.pokeFlash -= dt;
-    const chestY = this.feetY(t.y) + CONFIG.bot.chestHeight;
-    const reach3d = Math.hypot(bp.x - t.x, bp.y - chestY, bp.z - t.z);
-    if (this.ball.holder !== null && bp.y <= s.defenderMaxBallY && reach3d <= s.reach) {
+    const reachH = Math.hypot(bp.x - t.x, bp.z - t.z);
+    if (holder !== null && holder === this.markId && bp.y <= s.defenderMaxBallY && reachH <= s.reach) {
       this.pokeTimer += dt;
       if (this.pokeTimer >= s.defenderIntervalSec) {
         this.pokeTimer = 0;
@@ -205,6 +234,17 @@ export class Defender implements GameSystem {
     this.visual.setPose(
       contesting ? (this.pokeFlash > 0 ? 'catch' : 'call') : this.speedH > 0.3 ? 'jog' : 'idle',
     );
+  }
+
+  /** 2v2: our other defender carries — space to a spot, stay available. */
+  private supportTick(t: RAPIER.Vector3, dt: number): void {
+    this.contest = 0;
+    const res = this.stepToward(t, this.attackSpot.x, this.attackSpot.z, dt, CONFIG.bot.arriveRadius);
+    if (res !== 'moving') {
+      const bp = this.ball.position();
+      this.facingTarget = Math.atan2(-(bp.x - t.x), -(bp.z - t.z));
+    }
+    this.visual.setPose(this.speedH > 0.3 ? 'jog' : 'idle');
   }
 
   // ---- offense (match modes set role='offense' when it has possession) ----

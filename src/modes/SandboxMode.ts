@@ -23,6 +23,8 @@ export class SandboxMode implements GameMode {
     world.teammate.setActive(true);
     world.defender.setActive(this.withDefender);
     if (this.withDefender) world.defender.reset();
+    world.defender2.setActive(false);
+    world.teammate.setOpponents([]);
   }
 
   fixedUpdate(_dt: number): void {}

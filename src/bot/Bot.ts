@@ -51,6 +51,7 @@ export class Bot implements GameSystem {
   private grabGuard = 0; // brief pause after losing the ball
   private lastReleaseKind: 'shot' | 'pass' | null = null;
   private active = true;
+  private opponents: ActorId[] = [];
 
   constructor(
     private readonly player: PlayerController,
@@ -66,6 +67,11 @@ export class Bot implements GameSystem {
 
   get isActive(): boolean {
     return this.active;
+  }
+
+  /** 2v2: when any of these holds the ball, the bot drops into defense. */
+  setOpponents(ids: ActorId[]): void {
+    this.opponents = ids;
   }
 
   /** Mode (re)start: teleport home, clear FSM state. */
@@ -158,6 +164,26 @@ export class Bot implements GameSystem {
       }
     }
 
+    // Stale-possession recovery must run before any override path.
+    if (
+      (this.state === 'DECIDE' ||
+        this.state === 'DRIVE' ||
+        this.state === 'WINDUP_SHOOT' ||
+        this.state === 'WINDUP_PASS') &&
+      this.ball.holder !== this.id
+    ) {
+      this.pickNewSpot();
+      this.state = 'GET_OPEN';
+      if (HUD_STATE.possession === this.id) HUD_STATE.possession = null;
+    }
+
+    // 2v2: an opponent has the ball — drop everything and defend.
+    const holderNow = this.ball.holder;
+    if (holderNow !== null && this.opponents.includes(holderNow)) {
+      this.defendTick(t, dt);
+      return;
+    }
+
     switch (this.state) {
       case 'GET_OPEN': {
         const arrived = this.moveToward(t, this.spot.x, this.spot.z, dt);
@@ -240,18 +266,23 @@ export class Bot implements GameSystem {
       }
     }
 
-    // If the bot somehow lost the ball outside its action states, recover.
-    if (
-      (this.state === 'DECIDE' ||
-        this.state === 'DRIVE' ||
-        this.state === 'WINDUP_SHOOT' ||
-        this.state === 'WINDUP_PASS') &&
-      this.ball.holder !== this.id
-    ) {
-      this.pickNewSpot();
-      this.state = 'GET_OPEN';
-      if (HUD_STATE.possession === this.id) HUD_STATE.possession = null;
-    }
+  }
+
+  /** Help defense: hold the ball→rim line, like the dedicated defender. */
+  private defendTick(t: RAPIER.Vector3, dt: number): void {
+    const bp = this.ball.position();
+    const rimZ = CONFIG.hoop.rimCenterZ;
+    let gx = -bp.x;
+    let gz = rimZ - bp.z;
+    const gd = Math.hypot(gx, gz) || 1;
+    gx /= gd;
+    gz /= gd;
+    const c = CONFIG.court;
+    const tx = clamp(bp.x + gx * CONFIG.defender.guardOffset, -c.width / 2 + 0.5, c.width / 2 - 0.5);
+    const tz = clamp(bp.z + gz * CONFIG.defender.guardOffset, CONFIG.defender.minGuardZ, c.length - 0.5);
+    const arrived = this.moveToward(t, tx, tz, dt);
+    this.visual.setPose(arrived ? 'idle' : 'jog');
+    this.faceToward(bp.x, bp.z, t);
   }
 
   update(dt: number, _alpha: number): void {

@@ -35,9 +35,11 @@ export class Match1v1 implements GameMode {
 
     world.player.reset();
     world.teammate.setActive(false);
+    world.teammate.setOpponents([]);
     world.defender.setActive(true);
     world.defender.reset();
     world.defender.setCompetitive(true);
+    world.defender2.setActive(false);
     this.syncHud();
 
     this.unsubs.push(

@@ -5,12 +5,13 @@ import type { EventBus } from '../engine/events';
 import type { GameEvents } from '../engine/types';
 import type { PlayerController } from '../player/PlayerController';
 
-/** Everything a mode may arrange. Grows in M10 (match rules). */
+/** Everything a mode may arrange. */
 export interface ModeWorld {
   player: PlayerController;
   ball: Ball;
   teammate: Bot;
   defender: Defender;
+  defender2: Defender;
 }
 
 /** What ModeManager provides to a running mode. */

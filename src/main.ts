@@ -6,6 +6,7 @@ import { Court } from './court/Court';
 import { Hoop } from './court/Hoop';
 import { Engine } from './engine/Engine';
 import { Match1v1 } from './modes/Match1v1';
+import { Match2v2 } from './modes/Match2v2';
 import { ModeManager } from './modes/ModeManager';
 import { SandboxMode } from './modes/SandboxMode';
 import { PlayerController } from './player/PlayerController';
@@ -23,11 +24,13 @@ async function main(): Promise<void> {
   const player = new PlayerController();
   const ball = new Ball();
   const bot = new Bot(player, ball);
-  const defender = new Defender(player, bot, ball);
+  const defender = new Defender(player, bot, ball, 'def1', 'player');
+  const defender2 = new Defender(player, bot, ball, 'def2', 'bot');
   const shooting = new Shooting(player, ball);
   const passing = new Passing(player, ball, bot, shooting);
   shooting.blockedBy = () => passing.active;
-  shooting.contestLevel = () => defender.contestLevel();
+  shooting.contestLevel = () =>
+    Math.max(defender.contestLevel(), defender2.contestLevel());
   engine.register(new Court());
   engine.register(new Hoop());
   engine.register(player);
@@ -38,11 +41,13 @@ async function main(): Promise<void> {
   engine.register(new Catching(player, ball));
   engine.register(bot);
   engine.register(defender);
+  engine.register(defender2);
   engine.register(
-    new ModeManager(engine, { player, ball, teammate: bot, defender }, [
+    new ModeManager(engine, { player, ball, teammate: bot, defender, defender2 }, [
       new SandboxMode(false),
       new SandboxMode(true),
       new Match1v1(),
+      new Match2v2(),
     ]),
   );
   engine.register(new HUD());
