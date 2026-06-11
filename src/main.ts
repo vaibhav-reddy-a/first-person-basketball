@@ -4,6 +4,7 @@ import { Court } from './court/Court';
 import { Hoop } from './court/Hoop';
 import { Engine } from './engine/Engine';
 import { PlayerController } from './player/PlayerController';
+import { Possession } from './player/Possession';
 import { HUD } from './ui/HUD';
 
 async function main(): Promise<void> {
@@ -11,10 +12,13 @@ async function main(): Promise<void> {
   if (!(canvas instanceof HTMLCanvasElement)) throw new Error('missing #app canvas');
 
   const engine = await Engine.create(canvas);
+  const player = new PlayerController();
+  const ball = new Ball();
   engine.register(new Court());
   engine.register(new Hoop());
-  engine.register(new PlayerController());
-  engine.register(new Ball());
+  engine.register(player);
+  engine.register(ball);
+  engine.register(new Possession(player, ball));
   engine.register(new HUD());
   engine.register(new AudioEngine());
   await engine.start();

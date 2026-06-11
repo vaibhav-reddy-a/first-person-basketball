@@ -99,19 +99,29 @@ export const CONFIG = {
     shoulder: { x: 0.22, y: -0.2, z: -0.08 }, // camera space, x mirrored for left
     upperArmLength: 0.3,
     forearmLength: 0.28,
-    limbRadius: 0.042,
-    handSize: 0.085,
+    limbRadius: 0.05,
+    handSize: 0.095,
     poseSpringOmega: 13, // rad/s; higher = snappier pose blending
-    bobAmpX: 0.012,
-    bobAmpY: 0.018,
-    lagTrail: 0.5, // how much of a look delta the arms initially lag behind
+    bobAmpX: 0.02,
+    bobAmpY: 0.028,
+    lagTrail: 0.65, // how much of a look delta the arms initially lag behind
     lagStiffness: 90,
     lagDamping: 16,
-    lagYawMax: 0.12, // radians
-    lagPitchMax: 0.09,
-    breatheAmp: 0.004,
+    lagYawMax: 0.16, // radians
+    lagPitchMax: 0.12,
+    breatheAmp: 0.006,
     breatheHz: 0.35,
     movingSpeedThreshold: 0.5,
+  },
+
+  possession: {
+    pickupRadius: 1.3, // auto-grab a FREE ball within this distance
+    dribblePeriodSec: 0.8,
+    dribbleTopY: 0.95, // ball center at the top of the dribble
+    anchorRight: 0.38, // dribble spot relative to the player, in yaw space
+    anchorForward: 0.45,
+    carryChestOffset: 0.35, // ball height above capsule center while airborne
+    handSyncAmp: 0.14, // right-hand vertical travel following the dribble
   },
 
   ui: {

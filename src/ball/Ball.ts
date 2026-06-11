@@ -23,6 +23,7 @@ export interface BallApi {
 export class Ball implements GameSystem, BallApi {
   private ctx!: EngineContext;
   private body!: RAPIER.RigidBody;
+  private collider!: RAPIER.Collider;
   private ib!: InterpolatedBody;
 
   private stateValue: BallState = 'FREE';
@@ -61,10 +62,10 @@ export class Ball implements GameSystem, BallApi {
       .setRestitution(b.restitution)
       .setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Average)
       .setFriction(b.friction);
-    const collider = ctx.world.createCollider(colliderDesc, this.body);
+    this.collider = ctx.world.createCollider(colliderDesc, this.body);
 
-    ctx.physics.tag(collider, 'ball');
-    ctx.physics.onCollisionStart(collider, (other) => this.onContact(other));
+    ctx.physics.tag(this.collider, 'ball');
+    ctx.physics.onCollisionStart(this.collider, (other) => this.onContact(other));
     this.ib = ctx.physics.register(this.body, mesh);
 
     ctx.events.on('ball:outOfBounds', () => {
@@ -110,6 +111,8 @@ export class Ball implements GameSystem, BallApi {
     this.holderValue = holder;
     this.respawnTimer = -1;
     this.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true);
+    // A kinematic ball would shove the dynamic player capsule on contact.
+    this.collider.setSensor(true);
     this.ctx.events.emit('ball:grabbed', { holder });
     return true;
   }
@@ -129,6 +132,7 @@ export class Ball implements GameSystem, BallApi {
     if (this.body.bodyType() !== RAPIER.RigidBodyType.Dynamic) {
       this.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
     }
+    this.collider.setSensor(false);
     this.stateValue = 'IN_FLIGHT';
     this.holderValue = null;
     this.lastLauncher = by;
@@ -158,6 +162,7 @@ export class Ball implements GameSystem, BallApi {
     if (this.body.bodyType() !== RAPIER.RigidBodyType.Dynamic) {
       this.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
     }
+    this.collider.setSensor(false);
     this.stateValue = 'FREE';
     this.holderValue = null;
     this.respawnTimer = -1;

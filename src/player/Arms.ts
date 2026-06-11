@@ -13,11 +13,14 @@ export interface ArmsFrameInput {
   /** Look deltas this frame (radians) — drive the rotational lag. */
   yawDelta: number;
   pitchDelta: number;
+  /** Present while auto-dribbling: ball height 0 (floor) to 1 (top). */
+  dribble?: { height01: number };
 }
 
 /** One visual arm: joint spheres + limb cylinders + a box hand, posed by IK. */
 class ArmRig {
   readonly shoulder: THREE.Vector3;
+  private readonly side: -1 | 1;
   private readonly elbow = new THREE.Vector3();
   private readonly handPos = new THREE.Vector3();
   private readonly upper: THREE.Mesh;
@@ -26,9 +29,11 @@ class ArmRig {
   private readonly hand: THREE.Mesh;
   private readonly dir = new THREE.Vector3();
   private static readonly UP = new THREE.Vector3(0, 1, 0);
+  private static readonly tmpQ = new THREE.Quaternion();
 
   constructor(parent: THREE.Object3D, side: -1 | 1) {
     const a = CONFIG.arms;
+    this.side = side;
     this.shoulder = new THREE.Vector3(side * a.shoulder.x, a.shoulder.y, a.shoulder.z);
 
     const jersey = new THREE.MeshStandardMaterial({ color: 0x2f5fd0, roughness: 0.8 });
@@ -38,8 +43,9 @@ class ArmRig {
     this.upper = new THREE.Mesh(new THREE.CylinderGeometry(a.limbRadius, a.limbRadius * 0.9, 1, 10), jersey);
     this.fore = new THREE.Mesh(new THREE.CylinderGeometry(a.limbRadius * 0.9, a.limbRadius * 0.75, 1, 10), skin);
     this.elbowJoint = new THREE.Mesh(new THREE.SphereGeometry(a.limbRadius * 0.95, 10, 8), skin);
+    // Long axis along the bone (local Y) so the hand continues the forearm.
     this.hand = new THREE.Mesh(
-      new THREE.BoxGeometry(a.handSize, a.handSize * 0.45, a.handSize * 1.15),
+      new THREE.BoxGeometry(a.handSize, a.handSize * 1.25, a.handSize * 0.5),
       skin,
     );
     for (const m of [this.upper, this.fore, this.elbowJoint, this.hand]) {
@@ -54,9 +60,12 @@ class ArmRig {
     this.placeSegment(this.upper, this.shoulder, this.elbow);
     this.placeSegment(this.fore, this.elbow, this.handPos);
     this.elbowJoint.position.copy(this.elbow);
-    this.hand.position.copy(this.handPos);
     this.dir.subVectors(this.handPos, this.elbow).normalize();
+    // Hand extends past the wrist along the forearm, twisted palm-inward.
+    this.hand.position.copy(this.handPos).addScaledVector(this.dir, a.handSize * 0.5);
     this.hand.quaternion.setFromUnitVectors(ArmRig.UP, this.dir);
+    ArmRig.tmpQ.setFromAxisAngle(this.dir, this.side * 0.5);
+    this.hand.quaternion.premultiply(ArmRig.tmpQ);
   }
 
   private placeSegment(mesh: THREE.Mesh, from: THREE.Vector3, to: THREE.Vector3): void {
@@ -155,8 +164,15 @@ export class Arms {
     this.poleL.fromArray(this.samplePose.left.pole);
     this.poleR.fromArray(this.samplePose.right.pole);
 
+    // Layer: dribble hand-sync — the right hand rides the ball's height.
+    if (f.dribble && this.state === 'HOLDING') {
+      this.targetR.y += (f.dribble.height01 - 0.5) * CONFIG.possession.handSyncAmp;
+    }
+
     // Layer: walk bob — opposite phase per hand, double-frequency vertical.
-    const bobStrength = Math.min(1, f.speedH / CONFIG.player.walkSpeed) * (f.grounded ? 1 : 0.25);
+    const bobMul = f.dribble ? 0.5 : 1;
+    const bobStrength =
+      Math.min(1, f.speedH / CONFIG.player.walkSpeed) * (f.grounded ? 1 : 0.25) * bobMul;
     const bx = Math.sin(f.stridePhase) * a.bobAmpX * bobStrength;
     const by = Math.abs(Math.sin(f.stridePhase)) * a.bobAmpY * bobStrength;
     this.targetL.x += bx;

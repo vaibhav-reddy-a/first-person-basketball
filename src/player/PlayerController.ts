@@ -130,7 +130,25 @@ export class PlayerController implements GameSystem {
       stridePhase: this.stridePhase,
       yawDelta: this.yawDelta,
       pitchDelta: this.pitchDelta,
+      ...(this.dribbleHeight01 !== null ? { dribble: { height01: this.dribbleHeight01 } } : {}),
     });
+  }
+
+  /** Set by Possession while dribbling (ball height 0..1); null otherwise. */
+  dribbleHeight01: number | null = null;
+
+  get yawAngle(): number {
+    return this.yaw;
+  }
+
+  get isGrounded(): boolean {
+    return this.grounded;
+  }
+
+  /** Physics-step capsule center (use in fixedUpdate; camera is interpolated). */
+  physicsPosition(out: THREE.Vector3): THREE.Vector3 {
+    const t = this.body.translation();
+    return out.set(t.x, t.y, t.z);
   }
 
   /** World-space eye position (gameplay queries: shooting, catching). */

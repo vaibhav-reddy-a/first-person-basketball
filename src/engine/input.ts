@@ -13,6 +13,7 @@ export class InputState {
   private mouseDx = 0;
   private mouseDy = 0;
   private lockTarget: HTMLElement | null = null;
+  private lastUnlockTime = -Infinity;
 
   attach(target: Window): void {
     target.addEventListener('keydown', (e) => {
@@ -35,7 +36,21 @@ export class InputState {
   attachPointer(canvas: HTMLCanvasElement): void {
     this.lockTarget = canvas;
     canvas.addEventListener('click', () => {
-      if (!this.pointerLocked) void canvas.requestPointerLock();
+      if (this.pointerLocked) return;
+      // Chrome rejects re-lock requests within ~1.3s of an Esc exit; an
+      // uncaught rejection here leaves lock state looking stuck.
+      if (performance.now() - this.lastUnlockTime < 1300) return;
+      try {
+        const p = canvas.requestPointerLock() as Promise<void> | undefined;
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      } catch {
+        // Some browsers throw synchronously; the next click retries.
+      }
+    });
+    // Belt and braces: if the browser delivers Escape while locked, exit
+    // explicitly rather than relying on the built-in handler.
+    document.addEventListener('keydown', (e) => {
+      if (e.code === 'Escape' && this.pointerLocked) document.exitPointerLock();
     });
     document.addEventListener('mousemove', (e) => {
       if (this.pointerLocked) {
@@ -54,6 +69,7 @@ export class InputState {
     });
     document.addEventListener('pointerlockchange', () => {
       if (!this.pointerLocked) {
+        this.lastUnlockTime = performance.now();
         this.down.clear();
         this.mouseDown.clear();
       }

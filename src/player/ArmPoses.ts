@@ -54,9 +54,10 @@ function pose(
   };
 }
 
-const IDLE = pose(-0.28, -0.42, -0.45, 0.28, -0.42, -0.45);
-const MOVING = pose(-0.26, -0.38, -0.4, 0.26, -0.38, -0.4);
-const HOLDING = pose(-0.11, -0.28, -0.44, 0.11, -0.28, -0.44);
+const IDLE = pose(-0.26, -0.34, -0.5, 0.26, -0.34, -0.5);
+const MOVING = pose(-0.24, -0.3, -0.46, 0.24, -0.3, -0.46);
+// Possession stance: right hand low to the dribble side, left up as a guard.
+const HOLDING = pose(-0.22, -0.26, -0.4, 0.32, -0.46, -0.3);
 const READY = pose(-0.19, -0.12, -0.5, 0.19, -0.12, -0.5);
 
 // Right-handed shot: dip, set at the forehead, extend up and forward.
